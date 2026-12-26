@@ -1,0 +1,80 @@
+import { FlatList, Text, View } from 'react-native';
+import { ActionButton, Icon, openForm } from '../../components/controls';
+import { useLedger } from '../../components/ledger-provider';
+import { color, ui } from '../../components/theme';
+import type { Entry } from '../../types/ledger';
+import { describe, titles } from '../../utils/entries';
+
+const dates = new Intl.DateTimeFormat('en-IN', {
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+  hour: 'numeric',
+  minute: '2-digit',
+});
+
+function Transaction({ entry }: { entry: Entry }) {
+  const { money } = useLedger();
+  const { kind, amount } = entry;
+  const incoming = ['income', 'borrow', 'collect'].includes(kind);
+  const outgoing = ['expense', 'lend', 'repay'].includes(kind);
+  const tint = incoming ? color.green : outgoing ? color.red : color.purple;
+  const prefix = incoming ? '+' : outgoing ? '−' : '';
+  return (
+    <View style={[ui.card, { gap: 6 }]}>
+      <View style={[ui.between, { flexWrap: 'wrap' }]}>
+        <View style={[ui.row, { gap: 7, flexShrink: 1 }]}>
+          <Icon
+            tint={tint}
+            name={incoming ? 'arrow-bottom-left' : outgoing ? 'arrow-top-right' : 'swap-horizontal'}
+          />
+          <Text style={[ui.label, { flexShrink: 1 }]}>
+            {kind === 'income' ? 'Income' : titles[kind]}
+          </Text>
+        </View>
+        <Text selectable style={[ui.heading, { color: tint }]}>
+          {prefix}
+          {money(amount)}
+        </Text>
+      </View>
+      <Text selectable style={ui.body}>
+        {describe(entry, money)}
+      </Text>
+      {!!entry.note && (
+        <Text selectable style={ui.label}>
+          {entry.note}
+        </Text>
+      )}
+      <Text style={ui.caption}>{dates.format(entry.created)}</Text>
+    </View>
+  );
+}
+
+export default function History() {
+  const { history, hasMore, loadMore } = useLedger();
+  return (
+    <FlatList
+      style={ui.screen}
+      contentContainerStyle={[ui.content, { gap: 12 }]}
+      data={history}
+      keyExtractor={(entry) => String(entry.id)}
+      contentInsetAdjustmentBehavior="automatic"
+      ListHeaderComponent={
+        <Text accessibilityRole="header" style={ui.title}>
+          History
+        </Text>
+      }
+      renderItem={({ item }) => <Transaction entry={item} />}
+      ListEmptyComponent={
+        <View style={ui.card}>
+          <Text style={ui.heading}>No entries yet</Text>
+          <Text style={ui.body}>Start with what you already have in cash or online.</Text>
+          <ActionButton title="Set balance" primary onPress={() => openForm('set')} />
+        </View>
+      }
+      ListFooterComponent={
+        hasMore ? <ActionButton title="Show older entries" onPress={loadMore} /> : undefined
+      }
+    />
+  );
+}
