@@ -1,0 +1,14 @@
+// Limit native Ninja builds as well as Gradle on low-memory development machines.
+beforeProject { project ->
+    ['com.android.application', 'com.android.library'].each { plugin ->
+        project.pluginManager.withPlugin(plugin) {
+            project.androidComponents.finalizeDsl { android ->
+                android.defaultConfig.externalNativeBuild.cmake.arguments.addAll([
+                    '-DCMAKE_JOB_POOLS=lowmemory=2',
+                    '-DCMAKE_JOB_POOL_COMPILE=lowmemory',
+                    '-DCMAKE_JOB_POOL_LINK=lowmemory'
+                ])
+            }
+        }
+    }
+}

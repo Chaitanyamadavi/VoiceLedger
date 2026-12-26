@@ -22,3 +22,8 @@ export function rupees(paise: number): string {
     '₹' + integerFormat.format(Number(digits.slice(0, -2))) + (fraction === '00' ? '' : '.' + fraction)
   );
 }
+
+export function decimalInput(amount: number): string {
+  const digits = String(checkedPaise(amount)).padStart(3, '0');
+  return digits.slice(0, -2) + '.' + digits.slice(-2);
+}

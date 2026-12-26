@@ -1,3 +1,4 @@
+import { changeLayout, defaultLayout, type LayoutChange } from '../ledger/dashboard.ts';
 import type { Database } from '../database/migrations.ts';
 import { cleanName, empty, SELF } from '../ledger/rules.ts';
 import type { Command, Entry, Owner, Person, Posting, Snapshot } from '../types/ledger.ts';
@@ -42,25 +43,70 @@ export async function append(db: Database, command: Command, postings: Posting[]
   }
 }
 
-export async function readSnapshot(db: Database, limit: number): Promise<Snapshot> {
-  const people = await db.getAllAsync<Person>('SELECT * FROM balances ORDER BY id');
-  const history = await db.getAllAsync<Entry>(
-    `
-    SELECT e.*, p.name, a.bucket, a.delta, q.name AS otherName, b.bucket AS otherBucket
+const historyQuery = `
+    SELECT e.*, r.created AS undone, p.name, a.bucket, a.delta, q.name AS otherName, b.bucket AS otherBucket
     FROM entries e
     JOIN postings a ON a.entry=e.id AND a.leg=0
     JOIN people p ON p.id=a.person
     LEFT JOIN postings b ON b.entry=e.id AND b.leg=1
     LEFT JOIN people q ON q.id=b.person
-    ORDER BY e.id DESC LIMIT ?`,
-    limit + 1,
+    LEFT JOIN reversals r ON r.entry=e.id`;
+
+// Entries and reversals are append-only. This version never regresses after undo.
+async function revision(db: Database) {
+  const result = await db.getFirstAsync<{ version: number }>(
+    'SELECT (SELECT count(*) FROM entries) + (SELECT count(*) FROM reversals) AS version',
   );
-  const preferences = await db.getFirstAsync<{ hidden: number }>('SELECT hidden FROM preferences');
+  return result!.version;
+}
+
+export async function requireRevision(db: Database, expected: number) {
+  if (expected !== (await revision(db)))
+    throw new LedgerError('The ledger changed. Review it and try again.');
+}
+
+export async function reverseLatest(db: Database, expectedId: number) {
+  const result = await db.runAsync(
+    `INSERT INTO reversals(entry, created)
+    SELECT id, ? FROM entries WHERE id=? AND id=(
+      SELECT max(id) FROM entries WHERE id NOT IN (SELECT entry FROM reversals)
+    )`,
+    Date.now(),
+    expectedId,
+  );
+  if (!result.changes) throw new LedgerError('That entry is no longer the latest transaction.');
+}
+
+async function preferences(db: Database) {
+  const row = await db.getFirstAsync<{ hidden: number; dashboard: string | null }>(
+    'SELECT * FROM preferences',
+  );
+  return { hidden: !!row?.hidden, layout: row?.dashboard ? JSON.parse(row.dashboard) : defaultLayout() };
+}
+
+export async function editDashboard(db: Database, change: LayoutChange) {
+  const current = await preferences(db);
+  await db.runAsync(
+    'UPDATE preferences SET dashboard=?',
+    JSON.stringify(changeLayout(current.layout, change)),
+  );
+}
+
+export async function readSnapshot(db: Database, limit: number): Promise<Snapshot> {
+  const people = await db.getAllAsync<Person>('SELECT * FROM balances ORDER BY id');
+  const history = await db.getAllAsync<Entry>(historyQuery + ' ORDER BY e.id DESC LIMIT ?', limit + 1);
+  const latest =
+    history.find((e) => e.undone === null) ??
+    (history.length > limit
+      ? await db.getFirstAsync<Entry>(historyQuery + ' WHERE r.entry IS NULL ORDER BY e.id DESC LIMIT 1')
+      : null);
   return {
     people,
     history: history.slice(0, limit),
     hasMore: history.length > limit,
-    hidden: !!preferences?.hidden,
+    revision: await revision(db),
+    latest,
+    ...(await preferences(db)),
   };
 }
 

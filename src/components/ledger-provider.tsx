@@ -1,3 +1,5 @@
+import type { Conversation } from '../voice/conversation';
+import type { LayoutChange } from '../ledger/dashboard';
 import { useSQLiteContext } from 'expo-sqlite';
 import { createContext, use, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Alert, Button, Text, View } from 'react-native';
@@ -6,8 +8,29 @@ import type { Command, Snapshot } from '../types/ledger';
 import { rupees } from '../utils/money';
 import { color, ui } from './theme';
 
+type AssistantState = {
+  session: Conversation;
+  speak: boolean;
+  startMic: boolean;
+  request?: number;
+  receiver?: { id: string; name: string };
+};
+
+function createAssistantSession() {
+  let state: AssistantState = { session: {}, speak: true, startMic: false };
+  return {
+    get: () => state,
+    update: (patch: Partial<AssistantState>) => {
+      state = { ...state, ...patch };
+    },
+  };
+}
+
 type State = Snapshot & {
-  execute: (command: Command) => Promise<void>;
+  execute: (command: Command, expected?: number) => Promise<Snapshot>;
+  undo: (id: number, expected: number) => Promise<Snapshot>;
+  dashboard: (change: LayoutChange) => Promise<Snapshot>;
+  assistant: ReturnType<typeof createAssistantSession>;
   toggleVisibility: () => void;
   loadMore: () => void;
   money: (amount: number) => string;
@@ -22,6 +45,7 @@ export function useLedger() {
 }
 
 export function LedgerProvider({ children }: { children: ReactNode }) {
+  const [assistant] = useState(createAssistantSession);
   const database = useSQLiteContext();
   const ledger = useMemo(() => createLedger(database), [database]);
   const [data, setData] = useState<Snapshot>();
@@ -63,6 +87,12 @@ export function LedgerProvider({ children }: { children: ReactNode }) {
       </View>
     );
 
+  async function apply(work: Promise<Snapshot>) {
+    const result = await work;
+    setData(result);
+    return result;
+  }
+
   function refresh(work: Promise<Snapshot>) {
     work.then(setData).catch(() => Alert.alert('Could not update your ledger', 'Please try again.'));
   }
@@ -71,7 +101,10 @@ export function LedgerProvider({ children }: { children: ReactNode }) {
     <Context.Provider
       value={{
         ...data,
-        execute: async (command) => setData(await ledger.execute(command)),
+        assistant,
+        execute: (command, expected) => apply(ledger.execute(command, expected)),
+        undo: (id, expected) => apply(ledger.undo(id, expected)),
+        dashboard: (change) => apply(ledger.dashboard(change)),
         toggleVisibility: () => refresh(ledger.hideAmounts(!data.hidden)),
         loadMore: () => refresh(ledger.loadMore()),
         money: (value) => (data.hidden ? '••••' : rupees(value)),

@@ -1,4 +1,4 @@
-import { FlatList, Text, View } from 'react-native';
+import { Alert, FlatList, Text, View } from 'react-native';
 import { ActionButton, Icon, openForm } from '../../components/controls';
 import { useLedger } from '../../components/ledger-provider';
 import { color, ui } from '../../components/theme';
@@ -46,12 +46,31 @@ function Transaction({ entry }: { entry: Entry }) {
         </Text>
       )}
       <Text style={ui.caption}>{dates.format(entry.created)}</Text>
+      {entry.undone !== null && <Text style={ui.label}>Undone · {dates.format(entry.undone)}</Text>}
     </View>
   );
 }
 
 export default function History() {
-  const { history, hasMore, loadMore } = useLedger();
+  const { history, hasMore, loadMore, latest, revision, undo, money } = useLedger();
+  function confirmUndo() {
+    if (!latest) return;
+    Alert.alert(
+      'Undo last transaction?',
+      titles[latest.kind] + ' · ' + money(latest.amount) + ' · ' + describe(latest, money),
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Undo',
+          onPress: () => {
+            undo(latest.id, revision).catch(() =>
+              Alert.alert('Could not undo. Check the latest entry.'),
+            );
+          },
+        },
+      ],
+    );
+  }
   return (
     <FlatList
       style={ui.screen}
@@ -60,9 +79,12 @@ export default function History() {
       keyExtractor={(entry) => String(entry.id)}
       contentInsetAdjustmentBehavior="automatic"
       ListHeaderComponent={
-        <Text accessibilityRole="header" style={ui.title}>
-          History
-        </Text>
+        <View style={ui.section}>
+          <Text accessibilityRole="header" style={ui.title}>
+            History
+          </Text>
+          {latest && <ActionButton title="Undo last transaction" icon="undo" onPress={confirmUndo} />}
+        </View>
       }
       renderItem={({ item }) => <Transaction entry={item} />}
       ListEmptyComponent={

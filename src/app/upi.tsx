@@ -1,9 +1,10 @@
-import { useState } from 'react';
-import { Keyboard, Text, View } from 'react-native';
+import { useLedger } from '../components/ledger-provider';
+import { useEffect, useState } from 'react';
+import { Keyboard, PixelRatio, Text, View } from 'react-native';
 import { ActionButton, Heading } from '../components/controls';
 import { ErrorText, Field, Form } from '../components/form';
 import { ui } from '../components/theme';
-import { LedgerError, rupees } from '../utils/money';
+import { decimalInput, LedgerError, rupees } from '../utils/money';
 import { paymentRequest, qrRows } from '../utils/tools';
 
 function generate(id: string, name: string, amount: string) {
@@ -12,16 +13,29 @@ function generate(id: string, name: string, amount: string) {
 }
 
 export default function Upi() {
-  const [id, setId] = useState('');
-  const [name, setName] = useState('');
-  const [input, setInput] = useState('');
-  const [qr, setQr] = useState<ReturnType<typeof generate>>();
+  const { assistant } = useLedger();
+  const [request] = useState(assistant.get().request);
+  const [remember, setRemember] = useState(!!assistant.get().receiver);
+  useEffect(() => {
+    assistant.update({ request: undefined });
+  }, [assistant]);
+  const [width, setWidth] = useState(0);
+  const [id, setId] = useState(assistant.get().receiver?.id ?? '');
+  const [name, setName] = useState(assistant.get().receiver?.name ?? '');
+  const [input, setInput] = useState(request ? decimalInput(request) : '');
+  const [qr, setQr] = useState<ReturnType<typeof generate> | undefined>(() =>
+    request && assistant.get().receiver ? generate(id, name, input) : undefined,
+  );
   const [error, setError] = useState('');
+
+  const unit = qr ? Math.floor((width * PixelRatio.get()) / qr.size) / PixelRatio.get() : 0;
+  const offset = qr ? (width - qr.size * unit) / 2 : 0;
 
   function create() {
     Keyboard.dismiss();
     try {
       setQr(generate(id, name, input));
+      assistant.update({ receiver: remember ? { id, name } : undefined });
       setError('');
     } catch (e) {
       setError(e instanceof LedgerError ? e.message : 'Could not generate a QR. Check your details.');
@@ -37,14 +51,21 @@ export default function Upi() {
             <View
               accessible
               accessibilityLabel="UPI payment QR code"
+              onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
               style={{ width: '100%', maxWidth: 320, aspectRatio: 1, backgroundColor: 'white' }}
             >
               {qr.runs.map(({ x, y, width }) => (
-                <View key={y * qr.size + x} style={{
-                  position: 'absolute', backgroundColor: 'black',
-                  left: `${100 * x / qr.size}%`, top: `${100 * y / qr.size}%`,
-                  width: `${100 * width / qr.size}%`, height: `${100 / qr.size}%`,
-                }}/>
+                <View
+                  key={y * qr.size + x}
+                  style={{
+                    position: 'absolute',
+                    backgroundColor: 'black',
+                    left: offset + x * unit,
+                    top: offset + y * unit,
+                    width: width * unit,
+                    height: unit,
+                  }}
+                />
               ))}
             </View>
             <Text selectable style={ui.heading}>
@@ -62,12 +83,18 @@ export default function Upi() {
         </>
       ) : (
         <>
-          <Text style={ui.body}>
-            Create a request to receive money. Details stay on this screen and are not saved.
-          </Text>
+          <Text style={ui.body}>Enter your own receiving details. A QR never records a payment.</Text>
           <Field label="Your UPI ID" value={id} set={setId} hint="name@bank" maxLength={100} />
           <Field label="Account holder name" value={name} set={setName} />
           <Field label="Amount (₹)" value={input} set={setInput} numeric hint="0.00" />
+          <ActionButton
+            title={remember ? 'Forget receiving details' : 'Reuse details this session'}
+            icon={remember ? 'check' : 'account-outline'}
+            onPress={() => {
+              if (remember) assistant.update({ receiver: undefined });
+              setRemember(!remember);
+            }}
+          />
           <ErrorText message={error} />
           <ActionButton title="Generate QR" icon="qrcode" primary onPress={create} />
         </>

@@ -1,3 +1,4 @@
+import type { Layout } from '../ledger/dashboard.ts';
 export type Account = 'cash' | 'online';
 export type Bucket = Account | 'receivable' | 'payable';
 export type Balances = Record<Bucket, number>;
@@ -20,6 +21,7 @@ export type Entry = {
   amount: number;
   note: string;
   created: number;
+  undone: number | null;
   name: string;
   bucket: Bucket;
   delta: number;
@@ -28,6 +30,9 @@ export type Entry = {
 };
 
 export type Snapshot = {
+  revision: number;
+  latest: Entry | null;
+  layout: Layout;
   people: Person[];
   history: Entry[];
   hasMore: boolean;

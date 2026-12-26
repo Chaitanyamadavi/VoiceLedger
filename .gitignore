@@ -50,3 +50,7 @@ yarn-error.*
 *.sqlite-*
 *.sqlite3
 *.sqlite3-*
+
+# Local Android builds
+*.apk
+*.aab

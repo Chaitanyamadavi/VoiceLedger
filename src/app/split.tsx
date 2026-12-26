@@ -5,8 +5,10 @@ import { ErrorText, Field, Form } from '../components/form';
 import { ui } from '../components/theme';
 import { LedgerError, rupees } from '../utils/money';
 import { splitBill } from '../utils/tools';
+import { useLedger } from '../components/ledger-provider';
 
 export default function Split() {
+  const { assistant } = useLedger();
   const [amount, setAmount] = useState('');
   const [count, setCount] = useState('2');
   const [result, setResult] = useState<ReturnType<typeof splitBill>>();
@@ -15,7 +17,9 @@ export default function Split() {
   function calculate() {
     Keyboard.dismiss();
     try {
-      setResult(splitBill(amount, count));
+      const split = splitBill(amount, count);
+      setResult(split);
+      assistant.update({ session: { person: assistant.get().session.person, split } });
       setError('');
     } catch (e) {
       setError(e instanceof LedgerError ? e.message : 'Check the amount and number of people.');

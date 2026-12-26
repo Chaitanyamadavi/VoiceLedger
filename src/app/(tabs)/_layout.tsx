@@ -1,11 +1,13 @@
-import { usePathname } from 'expo-router';
+import { useLedger } from '../../components/ledger-provider';
+import { router, usePathname } from 'expo-router';
 import { TabList, Tabs, TabSlot, TabTrigger } from 'expo-router/ui';
-import { Alert, Pressable, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Icon, type SymbolName } from '../../components/controls';
 import { color } from '../../components/theme';
 
 export default function Navigation() {
+  const { assistant } = useLedger();
   const path = usePathname();
   function tab(href: string, title: string, icon: SymbolName) {
     const active = href === path;
@@ -55,19 +57,17 @@ export default function Navigation() {
           {tab('/history', 'History', 'history')}
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Voice commands, coming soon"
-            onPress={() =>
-              Alert.alert(
-                'Voice commands are coming soon',
-                'Use the manual actions on Home and People for now.',
-              )
-            }
+            accessibilityLabel="Speak or type a command"
+            onPress={() => {
+              assistant.update({ startMic: true });
+              router.navigate('/assistant');
+            }}
             style={{ alignItems: 'center', gap: 2, minWidth: 56 }}
           >
             <View style={{ backgroundColor: color.dark, borderRadius: 25, padding: 11 }}>
               <Icon name="microphone-outline" size={26} tint={color.lime} />
             </View>
-            <Text style={{ color: color.green, fontSize: 11, fontWeight: '700' }}>Soon</Text>
+            <Text style={{ color: color.green, fontSize: 11, fontWeight: '700' }}>Speak</Text>
           </Pressable>
           {tab('/people', 'People', 'account-multiple-outline')}
           {tab('/settings', 'Settings', 'cog-outline')}

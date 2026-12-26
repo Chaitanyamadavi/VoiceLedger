@@ -2,7 +2,7 @@ import type { Balances, Command, Owner, Person, Posting } from '../types/ledger.
 import { checkedPaise, LedgerError } from '../utils/money.ts';
 
 export const SELF = 1;
-export const UNNAMED = 'Somebody else';
+export const UNNAMED = 'somebody else';
 export const empty: Balances = { cash: 0, online: 0, receivable: 0, payable: 0 };
 
 function normalizeName(value: string): string {

@@ -31,10 +31,10 @@ export function WalletRow({
         </Text>
       </View>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 18, paddingLeft: 28 }}>
-        <Text selectable style={ui.caption}>
+        <Text selectable style={ui.body}>
           Cash {money(cash)}
         </Text>
-        <Text selectable style={ui.caption}>
+        <Text selectable style={ui.body}>
           Online {money(online)}
         </Text>
       </View>
@@ -48,7 +48,7 @@ export function Debts({ balances }: { balances: Balances }) {
     <View style={[ui.row, { flexWrap: 'wrap', gap: 16 }]}>
       {(['receivable', 'payable'] as const).map((bucket) => (
         <View key={bucket} style={{ flexGrow: 1, gap: 4 }}>
-          <Text style={ui.caption}>{bucket === 'receivable' ? 'Owed to you' : 'You owe'}</Text>
+          <Text style={ui.body}>{bucket === 'receivable' ? 'Owed to you' : 'You owe'}</Text>
           <Text
             selectable
             style={[ui.heading, { color: bucket === 'receivable' ? color.green : color.red }]}

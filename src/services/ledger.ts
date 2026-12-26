@@ -1,6 +1,15 @@
+import type { LayoutChange } from '../ledger/dashboard.ts';
 import type { Database } from '../database/migrations.ts';
 import { plan, summarize } from '../ledger/rules.ts';
-import { append, readSnapshot, resolveOwner, setHidden } from '../repositories/ledger.ts';
+import {
+  editDashboard,
+  requireRevision,
+  reverseLatest,
+  append,
+  readSnapshot,
+  resolveOwner,
+  setHidden,
+} from '../repositories/ledger.ts';
 import type { Command, Snapshot } from '../types/ledger.ts';
 import { LedgerError } from '../utils/money.ts';
 
@@ -40,8 +49,15 @@ export function createLedger(db: Database) {
         limit += PAGE;
       }),
     hideAmounts: (hidden: boolean) => run(() => setHidden(db, hidden)),
-    execute: (command: Command) =>
+    dashboard: (change: LayoutChange) => run(() => editDashboard(db, change)),
+    undo: (entryId: number, expected: number) =>
       run(async () => {
+        await requireRevision(db, expected);
+        await reverseLatest(db, entryId);
+      }),
+    execute: (command: Command, expected?: number) =>
+      run(async () => {
+        if (expected !== undefined) await requireRevision(db, expected);
         const primary = await resolveOwner(db, 'owner' in command ? command.owner : command.person);
         const other = command.kind === 'assign' ? await resolveOwner(db, command.to) : undefined;
         const postings = plan(command, primary, other);

@@ -5,48 +5,9 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { migrate } from '../src/database/migrations.ts';
-import { createLedger } from '../src/services/ledger.ts';
+import { adapter, open } from './sqlite.mjs';
 import { summarize } from '../src/ledger/rules.ts';
 import { parsePaise, rupees } from '../src/utils/money.ts';
-
-// Exercise the production queries and migrations against SQLite, without a device.
-function adapter(sql) {
-  return {
-    async execAsync(query) {
-      sql.exec(query);
-    },
-    async runAsync(query, ...params) {
-      const { lastInsertRowid, changes } = sql.prepare(query).run(...params);
-      return { lastInsertRowId: lastInsertRowid, changes };
-    },
-    async getFirstAsync(query, ...params) {
-      return sql.prepare(query).get(...params);
-    },
-    async getAllAsync(query, ...params) {
-      return sql.prepare(query).all(...params);
-    },
-    async withTransactionAsync(work) {
-      sql.exec('BEGIN');
-      try {
-        await work();
-        sql.exec('COMMIT');
-      } catch (error) {
-        sql.exec('ROLLBACK');
-        throw error;
-      }
-    },
-  };
-}
-
-async function open(t, path = ':memory:') {
-  const sql = new DatabaseSync(path);
-  t.after(() => {
-    if (sql.isOpen) sql.close();
-  });
-  const db = adapter(sql);
-  await migrate(db);
-  return { ...createLedger(db), sql };
-}
 
 const wallet = (kind, amount, account = 'cash', owner = null) => ({ kind, amount, account, owner });
 const debt = (kind, amount) => ({ kind, amount, account: 'cash', person: 'A' });
@@ -100,7 +61,7 @@ test('transfers and reassignments conserve holdings, keep accounts and people se
   assert.equal(summary.personal.cash, 4501);
   assert.equal(summary.others.online, 6000);
   assert.equal(people.length, 3);
-  assert.equal(people[1].name, 'Somebody else');
+  assert.equal(people[1].name, 'somebody else');
   assert.equal(people[1].online, 4000);
   assert.equal(people[2].cash, 500);
   assert.equal(history.length, 6);
@@ -235,12 +196,12 @@ test('failed installation rolls back schema changes and never downgrades a newer
   assert.equal(sql.prepare('PRAGMA user_version').get().user_version, 0);
   sql.exec('DROP TABLE entries');
   await migrate(db);
-  sql.exec('PRAGMA user_version = 2');
+  sql.exec('PRAGMA user_version = 3');
   await assert.rejects(migrate(db), /Unsupported/);
-  assert.equal(sql.prepare('PRAGMA user_version').get().user_version, 2);
+  assert.equal(sql.prepare('PRAGMA user_version').get().user_version, 3);
 });
 
-test('dashboard fixture keeps personal cash and bank funds separate from entrusted money', async t => {
+test('dashboard fixture keeps personal cash and bank funds separate from entrusted money', async (t) => {
   const { load, execute } = await open(t);
   assert.equal(summarize((await load()).people).total, 0);
   await execute(wallet('set', 540000));
@@ -248,8 +209,53 @@ test('dashboard fixture keeps personal cash and bank funds separate from entrust
   const snapshot = await execute({ ...wallet('assign', 700000, 'online'), to: 'Rahul' });
   const { personal, others, total, cash, online } = summarize(snapshot.people);
   assert.deepEqual([cash, online, total], [540000, 899100, 1439100]);
-  assert.deepEqual([personal.cash, personal.online, personal.cash + personal.online], [540000, 199100, 739100]);
+  assert.deepEqual(
+    [personal.cash, personal.online, personal.cash + personal.online],
+    [540000, 199100, 739100],
+  );
   assert.deepEqual([others.cash, others.online], [0, 700000]);
-  assert.equal(snapshot.people.find(p => p.name === 'Rahul').online, 700000);
+  assert.equal(snapshot.people.find((p) => p.name === 'Rahul').online, 700000);
   assert.equal(snapshot.history.length, 3);
+});
+
+test('version 1 migration preserves postings, original identities and visibility', async (t) => {
+  const sql = new DatabaseSync(':memory:');
+  t.after(() => sql.close());
+  const db = adapter(sql);
+  await db.execAsync(`
+ CREATE TABLE people(id INTEGER PRIMARY KEY, name TEXT, name_key TEXT UNIQUE);
+ INSERT INTO people VALUES(1, 'You', 'you'),(2, 'Somebody else', 'somebody else');
+ CREATE TABLE preferences(hidden INTEGER);
+ INSERT INTO preferences VALUES(1);
+ CREATE TABLE entries(id INTEGER PRIMARY KEY,kind TEXT,amount INTEGER,note TEXT,created INTEGER);
+ INSERT INTO entries VALUES(1,'set',250,'',1),(2,'assign',200,'',2);
+ CREATE TABLE postings(entry INTEGER,leg INTEGER,person INTEGER,bucket TEXT,delta INTEGER);
+ INSERT INTO postings VALUES(1,0,1,'cash',250),(2,0,1,'cash',-200),(2,1,2,'cash',200);
+ CREATE VIEW balances AS SELECT id FROM people;
+ PRAGMA user_version=1;`);
+  await migrate(db);
+  await migrate(db);
+  assert.deepEqual(
+    (await db.getAllAsync('SELECT * FROM balances ORDER BY id')).map((p) => [p.name, p.cash]),
+    [
+      ['You', 50],
+      ['somebody else', 200],
+    ],
+  );
+  assert.equal((await db.getFirstAsync('SELECT hidden FROM preferences')).hidden, 1);
+  assert.equal((await db.getFirstAsync('PRAGMA user_version')).user_version, 2);
+});
+
+test('failed undo rolls back every change, successful undo restores the prior set balance', async (t) => {
+  const db = await open(t);
+  await db.execute(wallet('set', 9900));
+  const state = await db.execute(wallet('set', 800));
+  await assert.rejects(db.undo(state.latest.id - 1, state.revision), /no longer/);
+  db.sql.exec(
+    "CREATE TRIGGER fail_undo AFTER INSERT ON reversals BEGIN SELECT RAISE(ABORT, 'injected failure'); END",
+  );
+  await assert.rejects(db.undo(state.latest.id, state.revision), /injected failure/);
+  assert.deepEqual(await db.load(), state);
+  db.sql.exec('DROP TRIGGER fail_undo');
+  assert.equal((await db.undo(state.latest.id, state.revision)).people[0].cash, 9900);
 });

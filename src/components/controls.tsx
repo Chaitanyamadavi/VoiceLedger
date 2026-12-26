@@ -15,7 +15,9 @@ export function Icon({
   tint?: string;
   size?: number;
 }) {
-  return <Material accessible={false} name={name} color={tint} size={size} />;
+  return (
+    <Material importantForAccessibility="no" accessible={false} name={name} color={tint} size={size} />
+  );
 }
 
 export function openForm(kind: Kind) {

@@ -1,5 +1,5 @@
 import { toQR } from 'toqr';
-import { LedgerError, parsePaise } from './money.ts';
+import { decimalInput, LedgerError, parsePaise } from './money.ts';
 
 export function splitBill(amount: string, input: string) {
   const total = parsePaise(amount);
@@ -21,8 +21,7 @@ export function paymentRequest(address: string, name: string, input: string) {
   if (!payee || payee.length > 60) throw new LedgerError('Enter the name on the receiving account.');
   const amount = parsePaise(input);
   if (!amount) throw new LedgerError('Enter an amount greater than zero.');
-  const digits = String(amount).padStart(3, '0');
-  const value = digits.slice(0, -2) + '.' + digits.slice(-2);
+  const value = decimalInput(amount);
   const uri = `upi://pay?pa=${encodeURIComponent(id)}&pn=${encodeURIComponent(payee)}&am=${value}&cu=INR`;
   return { id, payee, amount, uri };
 }
@@ -35,7 +34,10 @@ export function qrRows(uri: string) {
   for (let y = 0; y < side; y++) {
     let x = 0;
     while (x < side) {
-      if (!cells[y * side + x]) { x++; continue; }
+      if (!cells[y * side + x]) {
+        x++;
+        continue;
+      }
       const start = x;
       while (x < side && cells[y * side + x]) x++;
       runs.push({ x: start + 4, y: y + 4, width: x - start });
