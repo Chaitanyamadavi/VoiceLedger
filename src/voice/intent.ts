@@ -1,3 +1,4 @@
+import { deletionIntent, type DeletionIntent } from './deletions.ts';
 import { commonInput } from './language.ts';
 import { recognize } from './engine.ts';
 import { normalize } from './entities.ts';
@@ -32,6 +33,7 @@ export type Session = {
   };
 };
 export type Intent =
+  | DeletionIntent
   | { type: 'mutation'; command: Command; person?: string }
   | { type: 'undo' }
   | {
@@ -393,6 +395,8 @@ export function parseIntent(
 ): Intent {
   let text: string;
   try {
+    const deletion = deletionIntent(input, data, today);
+    if (deletion) return deletion;
     text = normalize(commonInput(input, data, session.followUp?.field));
   } catch (e) {
     return ask(e instanceof LedgerError ? e.message : 'Please restate the command.');

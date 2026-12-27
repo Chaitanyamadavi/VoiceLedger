@@ -15,6 +15,7 @@ const tables = [
   'bills',
   'participants',
   'receipts',
+  'expense_deletions',
 ];
 const invalid = () =>
   new LedgerError('Invalid or damaged VoiceLedger backup. Your ledger is unchanged.');
@@ -28,7 +29,7 @@ function checksum(json: string) {
 export async function exportData(db: Database) {
   const data: Record<string, unknown[]> = {};
   for (const table of tables) data[table] = await db.getAllAsync('SELECT * FROM ' + table);
-  return JSON.stringify({ format: 'VoiceLedger/3', checksum: checksum(JSON.stringify(data)), data });
+  return JSON.stringify({ format: 'VoiceLedger/4', checksum: checksum(JSON.stringify(data)), data });
 }
 
 // Only called inside createLedger's serialized transaction. Table and column names
@@ -37,11 +38,12 @@ export async function importData(db: Database, json: string, revision: number) {
   try {
     const { format, data, checksum: expected } = JSON.parse(json);
     if (
-      format !== 'VoiceLedger/3' ||
+      !['VoiceLedger/3', 'VoiceLedger/4'].includes(format) ||
       checksum(JSON.stringify(data)) !== expected ||
       data.preferences.length !== 1
     )
       throw invalid();
+    if (format === 'VoiceLedger/3') data.expense_deletions = [];
     const pref = data.preferences[0];
     if (pref.dashboard !== null) {
       const layout = JSON.parse(pref.dashboard);
@@ -89,7 +91,14 @@ export async function importData(db: Database, json: string, revision: number) {
  OR EXISTS(SELECT 1 FROM bills b JOIN entries e ON b.entry=e.id JOIN postings p ON p.entry=e.id AND p.leg=0
  WHERE e.kind!='expense' OR p.person!=1 OR b.share+COALESCE((SELECT SUM(amount) FROM participants WHERE bill=b.entry),0)!=e.amount)
  OR EXISTS(SELECT 1 FROM receipts r JOIN entries e ON e.id=r.entry JOIN postings p ON p.entry=e.id AND p.leg=0
- WHERE e.kind!='income' OR p.person!=1)`);
+ WHERE e.kind!='income' OR p.person!=1)
+ OR EXISTS(SELECT 1 FROM expense_deletions d JOIN entries e ON e.id=d.root
+ LEFT JOIN receipts r ON r.entry=d.entry LEFT JOIN participants m ON m.id=r.participant
+ WHERE e.kind!='expense' OR (d.root!=d.entry AND m.bill IS NOT d.root)
+ OR (d.restored=0 AND (NOT EXISTS(SELECT 1 FROM reversals WHERE entry=d.entry AND created=d.created)
+ OR NOT EXISTS(SELECT 1 FROM expense_deletions g WHERE g.entry=d.root AND g.restored=0))))
+ OR EXISTS(SELECT 1 FROM receipts r JOIN participants m ON m.id=r.participant
+ JOIN reversals x ON x.entry=m.bill WHERE NOT EXISTS(SELECT 1 FROM reversals WHERE entry=r.entry))`);
     if (bad || (await db.getFirstAsync('PRAGMA foreign_key_check'))) throw invalid();
   } catch {
     throw invalid();

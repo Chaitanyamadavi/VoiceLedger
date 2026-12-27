@@ -67,19 +67,20 @@ export async function append(db: Database, command: Command, postings: Posting[]
 }
 
 const historyQuery = `
-    SELECT e.*, bill.share, paid.participant settlement, r.created AS undone, p.name, a.bucket, a.delta, q.name AS otherName, b.bucket AS otherBucket
+    SELECT e.*, bill.share, paid.participant settlement, r.created AS undone, d.root AS deletionRoot, a.person AS ownerId, p.name, a.bucket, a.delta, q.name AS otherName, b.bucket AS otherBucket
     FROM entries e
     JOIN postings a ON a.entry=e.id AND a.leg=0
     JOIN people p ON p.id=a.person
     LEFT JOIN postings b ON b.entry=e.id AND b.leg=1
     LEFT JOIN people q ON q.id=b.person
     LEFT JOIN bills bill ON bill.entry=e.id LEFT JOIN receipts paid ON paid.entry=e.id
-    LEFT JOIN reversals r ON r.entry=e.id`;
+    LEFT JOIN reversals r ON r.entry=e.id LEFT JOIN expense_deletions d ON d.entry=e.id AND d.restored=0`;
 
-// Each edit also increments the version. This version never regresses after undo.
+// Restoring removes one reversal per leg of the group. Count each closed
+// audit row twice so the revision still advances by one per restored entry.
 async function revision(db: Database) {
   const result = await db.getFirstAsync<{ version: number }>(
-    'SELECT (SELECT count(*) FROM entries) + (SELECT count(*) FROM reversals) + (SELECT count(*) FROM edits) + (SELECT epoch FROM preferences) AS version',
+    'SELECT (SELECT count(*) FROM entries) + (SELECT count(*) FROM reversals) + (SELECT count(*) FROM edits) + 2*(SELECT count(*) FROM expense_deletions WHERE restored!=0) + (SELECT epoch FROM preferences) AS version',
   );
   return result!.version;
 }
@@ -131,15 +132,34 @@ export async function readSnapshot(db: Database, limit: number): Promise<Snapsho
     (history.length > limit
       ? await db.getFirstAsync<Entry>(historyQuery + ' WHERE r.entry IS NULL ORDER BY e.id DESC LIMIT 1')
       : null);
-  const expenses = await db.getAllAsync<Snapshot['expenses'][number]>(
-    historyQuery.replace('SELECT e.*', 'SELECT COALESCE(bill.share,e.amount) spent,e.*') +
-      " WHERE e.kind='expense' AND a.person=1 AND r.entry IS NULL ORDER BY e.day DESC,e.id DESC",
+  const expenseQuery = historyQuery.replace(
+    'SELECT e.*',
+    'SELECT COALESCE(bill.share,e.amount) spent,e.*',
   );
+  const active = await db.getAllAsync<Snapshot['expenses'][number]>(
+    expenseQuery + " WHERE e.kind='expense' AND r.entry IS NULL ORDER BY e.day DESC,e.id DESC",
+  );
+  const deletedExpenses = await db.getAllAsync<Snapshot['expenses'][number]>(
+    expenseQuery + ' WHERE d.root=e.id ORDER BY d.id DESC',
+  );
+  // Only currently active receipts or receipts included in the open deletion.
+  const receipts = await db.getAllAsync<{ bill: number; cash: number; online: number }>(`
+    SELECT m.bill, SUM(CASE WHEN p.bucket='cash' THEN p.delta ELSE 0 END) cash,
+      SUM(CASE WHEN p.bucket='online' THEN p.delta ELSE 0 END) online
+    FROM receipts x JOIN participants m ON m.id=x.participant
+    JOIN postings p ON p.entry=x.entry AND p.leg=0
+    LEFT JOIN reversals r ON r.entry=x.entry
+    LEFT JOIN expense_deletions d ON d.entry=x.entry AND d.restored=0
+    WHERE r.entry IS NULL OR d.root=m.bill GROUP BY m.bill`);
+  const byBill = new Map(receipts.map(({ bill, cash, online }) => [bill, { cash, online }]));
+  for (const e of [...active, ...deletedExpenses]) if (e.share) e.receipts = byBill.get(e.id);
   const rules = await db.getAllAsync<{ keyword: string; category: string }>(
     'SELECT * FROM category_rules',
   );
   return {
-    expenses,
+    expenses: active.filter((e) => e.ownerId === SELF),
+    otherExpenses: active.filter((e) => e.ownerId !== SELF),
+    deletedExpenses,
     bills: await readBills(db),
     mappings: Object.fromEntries(rules.map((r) => [r.keyword, r.category])),
     people,

@@ -89,13 +89,28 @@ const versionThree = `
  PRAGMA user_version = 3;
 `;
 
+// Preserve every deletion cycle and precisely which receipts were active.
+const versionFour = `
+ CREATE TABLE expense_deletions (
+   id INTEGER PRIMARY KEY,
+   root INTEGER NOT NULL REFERENCES entries(id),
+   entry INTEGER NOT NULL REFERENCES entries(id),
+   created INTEGER NOT NULL,
+   restored INTEGER NOT NULL DEFAULT 0
+ );
+ CREATE UNIQUE INDEX one_open_deletion ON expense_deletions(entry) WHERE restored=0;
+ CREATE INDEX deletion_group ON expense_deletions(root,restored);
+ PRAGMA user_version = 4;
+`;
+
 export async function migrate(db: Database) {
   await db.execAsync('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
   await db.withTransactionAsync(async () => {
     const row = await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version');
-    if (!row || row.user_version > 3) throw new Error('Unsupported ledger version');
+    if (!row || row.user_version > 4) throw new Error('Unsupported ledger version');
     if (row.user_version === 0) await db.execAsync(initialSchema);
     if (row.user_version < 2) await db.execAsync(versionTwo);
     if (row.user_version < 3) await db.execAsync(versionThree);
+    if (row.user_version < 4) await db.execAsync(versionFour);
   });
 }

@@ -1,9 +1,9 @@
 import { useLanguage } from '../i18n/preferences';
-import { router } from 'expo-router';
+import { editExpense, ExpenseActions } from './expense-actions';
 import { Pressable, Text, View, AppState } from 'react-native';
 import { useState, useEffect } from 'react';
 import { dayLabel, localDay } from '../utils/dates';
-import { ui } from './theme';
+import { color, ui } from './theme';
 import { useLedger } from './ledger-provider';
 import type { Expense } from '../types/ledger';
 
@@ -52,27 +52,28 @@ export function ExpenseRow({ entry: e }: { entry: Expense }) {
 
   const { money, hidden } = useLedger();
   return (
-    <Pressable
-      accessibilityRole="button"
-      disabled={hidden}
-      onPress={() =>
-        router.push({ pathname: '/entry', params: { kind: 'expense', editId: String(e.id) } })
-      }
-      style={{ gap: 5, paddingVertical: 8 }}
-    >
-      <View style={ui.between}>
-        <Text style={[ui.label, { flex: 1 }]}>{e.description}</Text>
-        <Text style={ui.heading}>{money(e.spent)}</Text>
-      </View>
-      <Text style={ui.body}>
-        {t(e.category)} · {t(e.bucket)}
-        {e.share ? t(' · split') : ''}
-      </Text>
-      <Text style={ui.caption}>
-        {dayLabel(e.day, locale)} ·{' '}
-        {new Date(e.created).toLocaleTimeString(locale, { hour: 'numeric', minute: '2-digit' })}
-        {hidden ? '' : '   ·   Edit'}
-      </Text>
-    </Pressable>
+    <View style={{ borderTopWidth: 1, borderTopColor: color.line, paddingTop: 6 }}>
+      <Pressable
+        accessibilityRole="button"
+        disabled={hidden}
+        onPress={() => editExpense(e.id)}
+        style={{ gap: 5, paddingVertical: 8 }}
+      >
+        <View style={ui.between}>
+          <Text style={[ui.label, { flex: 1 }]}>{e.description}</Text>
+          <Text style={ui.heading}>{money(e.spent)}</Text>
+        </View>
+        <Text style={ui.body}>
+          {t(e.category)} · {t(e.bucket)}
+          {e.share ? t(' · split') : ''}
+        </Text>
+        <Text style={ui.caption}>
+          {dayLabel(e.day, locale)} ·{' '}
+          {new Date(e.created).toLocaleTimeString(locale, { hour: 'numeric', minute: '2-digit' })}
+          {e.ownerId !== 1 ? ' · ' + e.name : ''}
+        </Text>
+      </Pressable>
+      <ExpenseActions entry={e} />
+    </View>
   );
 }

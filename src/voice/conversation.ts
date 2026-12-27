@@ -1,3 +1,5 @@
+import { choiceNumber } from './deletions.ts';
+import { deletionPrompt, expenseLabel } from '../utils/deletion.ts';
 import { walletHindi } from './replies.ts';
 import { hi } from '../i18n/hindi.ts';
 import { dialogue } from './language.ts';
@@ -6,24 +8,31 @@ import { spending } from '../ledger/spending.ts';
 import { localDay } from '../utils/dates.ts';
 import { cardLabels, type LayoutChange } from '../ledger/dashboard.ts';
 import { findOwner, summarize, outstanding } from '../ledger/rules.ts';
-import type { Command, Person, Snapshot } from '../types/ledger.ts';
+import type { Command, Person, Snapshot, Expense } from '../types/ledger.ts';
 import { decimalInput, LedgerError, rupees } from '../utils/money.ts';
 import { splitBill } from '../utils/tools.ts';
 import { describeCommand, parseIntent, type Intent, type Session } from './intent.ts';
 import { titles } from '../utils/entries.ts';
 
 type Pending = { revision: number; description: string } & (
-  { kind: 'save'; command: Command; person?: string } | { kind: 'undo'; id: number }
+  | { kind: 'save'; command: Command; person?: string }
+  | { kind: 'undo'; id: number }
+  | { kind: 'deleteExpense'; id: number }
+  | { kind: 'restoreExpense'; id: number }
 );
-export type Conversation = Session & { pending?: Pending };
+type Selection = { revision: number; matches: Expense[] };
+export type Conversation = Session & { pending?: Pending; selection?: Selection; lastDeletion?: number };
 type LedgerPort = {
   execute: (command: Command, expected: number) => Promise<Snapshot>;
+  deleteExpense: (id: number, expected: number) => Promise<Snapshot>;
+  restoreExpense: (id: number, expected: number) => Promise<Snapshot>;
   undo: (id: number, expected: number) => Promise<Snapshot>;
   dashboard: (change: LayoutChange) => Promise<Snapshot>;
 };
 type Destination = Extract<Intent, { type: 'navigate' }>['path'];
 export type Reply = {
   hindi?: string;
+  spokenChoices?: { en: string; hi: string };
   message: string;
   session: Conversation;
   path?: Destination;
@@ -44,6 +53,30 @@ function balance(p: Person) {
   );
 }
 
+function selectExpense(selection: Selection): Reply {
+  const { matches } = selection;
+  const list = (hindi: boolean) =>
+    matches
+      .slice(0, 3)
+      .map((e, i) => i + 1 + '. ' + expenseLabel(e, hindi))
+      .join('. ');
+  return {
+    spokenChoices: { en: list(false), hi: list(true) },
+    message: matches.length + ' matches. Which expense should I delete? Choose a number or cancel.',
+    hindi: matches.length + ' खर्च मिले। कौन सा हटाऊँ? नंबर चुनें या रद्द करें।',
+    session: { selection },
+  };
+}
+function confirmExpense(e: Expense, revision: number, restore = false): Reply {
+  const description = deletionPrompt(e, restore);
+  return {
+    message: description + ' Confirm or cancel.',
+    hindi: deletionPrompt(e, restore, true) + ' हाँ कहें या रद्द करें।',
+    session: {
+      pending: { kind: restore ? 'restoreExpense' : 'deleteExpense', id: e.id, revision, description },
+    },
+  };
+}
 export async function respond(
   input: string,
   context: Conversation,
@@ -52,7 +85,7 @@ export async function respond(
   today = localDay(),
 ): Promise<Reply> {
   const text = dialogue(input);
-  const { pending, ...session } = context;
+  const { pending, selection, lastDeletion, ...session } = context;
   if (text === 'reset conversation') return { message: 'Conversation cleared.', session: {} };
   if (/^(cancel|stop|no|no thanks|discard|never mind|nevermind)$/.test(text)) {
     return { message: 'Cancelled. No changes made.', session: { ...session, followUp: undefined } };
@@ -62,6 +95,13 @@ export async function respond(
       message: 'Amounts are hidden. Use the eye on Home before using financial commands.',
       session: {},
     };
+  if (selection) {
+    if (selection.revision !== data.revision)
+      throw new LedgerError('Your ledger changed. Please start again.');
+    const item = selection.matches[choiceNumber(input) - 1];
+    if (!item) return selectExpense(selection);
+    return confirmExpense(item, data.revision);
+  }
   if (pending) {
     if (!/^(confirm|yes|yes please|yes confirm|save|save it|go ahead)$/.test(text)) {
       if (pending.kind === 'save') {
@@ -94,6 +134,16 @@ export async function respond(
     }
     if (pending.revision !== data.revision)
       throw new LedgerError('Your ledger changed. Please start again.');
+    if (pending.kind === 'deleteExpense' || pending.kind === 'restoreExpense') {
+      const result = await ledger[pending.kind](pending.id, pending.revision);
+      return pending.kind === 'deleteExpense'
+        ? {
+            message: 'Expense deleted. Say “undo deletion” to restore it.',
+            hindi: 'खर्च हटा दिया। वापस लाने के लिए कहें “हटाया खर्च वापस लाओ”।',
+            session: { lastDeletion: result.revision },
+          }
+        : { message: 'Expense restored.', hindi: 'खर्च वापस दर्ज कर दिया।', session: {} };
+    }
     if (pending.kind === 'undo') {
       await ledger.undo(pending.id, pending.revision);
       return { message: 'Undone. The original entry is marked in History.', session: {} };
@@ -162,9 +212,32 @@ export async function respond(
       },
     };
   }
-  const intent = parseIntent(input, session, data, today);
+  const intent = parseIntent(
+    lastDeletion === data.revision && /^(undo|undo karo|अनडू करो)$/.test(text) ? 'undo deletion' : input,
+    session,
+    data,
+    today,
+  );
   const next = { ...session, followUp: undefined };
   switch (intent.type) {
+    case 'deleteExpense':
+    case 'restoreExpense': {
+      const { matches } = intent;
+      if (!matches.length)
+        return {
+          message:
+            intent.type === 'deleteExpense'
+              ? 'No matching personal expense. Nothing changed.'
+              : 'No deleted personal expense to restore.',
+          hindi:
+            intent.type === 'deleteExpense'
+              ? 'ऐसा कोई निजी खर्च नहीं मिला। कोई बदलाव नहीं हुआ।'
+              : 'वापस लाने के लिए कोई हटाया हुआ निजी खर्च नहीं है।',
+          session: {},
+        };
+      if (matches.length > 1) return selectExpense({ matches, revision: data.revision });
+      return confirmExpense(matches[0], data.revision, intent.type === 'restoreExpense');
+    }
     case 'spending': {
       const q = intent.query;
       const result = spending(data.expenses, q);

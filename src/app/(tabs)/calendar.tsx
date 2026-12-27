@@ -14,7 +14,7 @@ export default function Calendar() {
 
   const today = useToday();
   const [selected, set] = useState(today);
-  const { expenses } = useLedger();
+  const { expenses, otherExpenses } = useLedger();
   const marked = new Set(expenses.map((e) => e.day));
   const data = spending(expenses, { start: selected, end: selected });
   function step(n: number) {
@@ -133,6 +133,16 @@ export default function Calendar() {
         {data.items.map((e) => (
           <ExpenseRow key={e.id} entry={e} />
         ))}
+        {otherExpenses.some((e) => e.day === selected) && (
+          <>
+            <Heading>{t('Other people’s money')}</Heading>
+            {otherExpenses
+              .filter((e) => e.day === selected)
+              .map((e) => (
+                <ExpenseRow key={e.id} entry={e} />
+              ))}
+          </>
+        )}
         {selected <= today && (
           <ActionButton
             title="Record expense"

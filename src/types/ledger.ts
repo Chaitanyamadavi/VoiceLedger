@@ -37,6 +37,8 @@ export type Entry = {
   settlement: number | null;
   created: number;
   undone: number | null;
+  ownerId: number;
+  deletionRoot: number | null;
   name: string;
   bucket: Bucket;
   delta: number;
@@ -50,6 +52,8 @@ export type Snapshot = {
   layout: Layout;
   people: Person[];
   expenses: Expense[];
+  otherExpenses: Expense[];
+  deletedExpenses: Expense[];
   bills: Bill[];
   mappings: Record<string, string>;
   receiver: Receiver | null;
@@ -58,7 +62,7 @@ export type Snapshot = {
   hidden: boolean;
 };
 
-export type Expense = Entry & { bucket: Account; spent: number };
+export type Expense = Entry & { bucket: Account; spent: number; receipts?: Record<Account, number> };
 export type Participant = { id: number; name: string; amount: number; due: number };
 export type Bill = {
   id: number;

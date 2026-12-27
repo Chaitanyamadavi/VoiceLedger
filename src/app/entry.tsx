@@ -20,9 +20,11 @@ export default function EntryForm() {
   const { t } = useLanguage();
 
   const params = useLocalSearchParams<{ kind?: string; editId?: string; day?: string }>();
-  const { execute, people, money, expenses, mappings, revision, hidden } = useLedger();
+  const { execute, people, money, expenses, otherExpenses, mappings, revision, hidden } = useLedger();
   const [expected] = useState(revision);
-  const [edit] = useState(() => expenses.find((e) => e.id === Number(params.editId)));
+  const [edit] = useState(() =>
+    [...expenses, ...otherExpenses].find((e) => e.id === Number(params.editId)),
+  );
   const [day, date] = useState(edit?.day ?? params.day ?? localDay());
   const [description, describe] = useState(edit?.description ?? '');
   const [category, categorize] = useState(edit?.category ?? '');
@@ -33,7 +35,7 @@ export default function EntryForm() {
       ? (params.kind as Kind)
       : 'income';
   const [kind, setKind] = useState(initial);
-  const [owner, setOwner] = useState<Owner>(null);
+  const [owner, setOwner] = useState<Owner>(edit && edit.ownerId !== 1 ? edit.name : null);
   const [other, setOther] = useState<Owner>('');
   const [account, setAccount] = useState<Account>(edit?.bucket ?? 'cash');
   const [input, setInput] = useState(edit ? decimalInput(edit.amount) : '');
@@ -125,7 +127,9 @@ export default function EntryForm() {
           }}
         />
       )}
-      <Text style={ui.body}>{t(guidance[kind])}</Text>
+      <Text style={ui.body}>
+        {edit ? t('Owner') + ' · ' + (owner ?? t('Personal')) : t(guidance[kind])}
+      </Text>
       <Field
         label={kind === 'set' ? 'New balance (₹)' : 'Amount (₹)'}
         numeric

@@ -75,13 +75,22 @@ export async function receipt(db: Database, c: Command) {
 export async function editExpense(db: Database, c: Command) {
   if (
     c.kind !== 'expense' ||
-    c.owner !== null ||
     !c.editId ||
     !Number.isSafeInteger(c.amount) ||
     c.amount <= 0 ||
     !['cash', 'online'].includes(c.account)
   )
     throw new LedgerError('Check expense details.');
+  const owner =
+    c.owner === null
+      ? SELF
+      : (
+          await db.getFirstAsync<{ id: number }>(
+            'SELECT id FROM people WHERE name_key=?',
+            cleanName(c.owner).toLowerCase(),
+          )
+        )?.id;
+  if (!owner) throw new LedgerError('Select an active expense.');
   const old = await db.getFirstAsync<{
     amount: number;
     bucket: string;
@@ -92,16 +101,17 @@ export async function editExpense(db: Database, c: Command) {
  JOIN postings a ON a.entry=e.id AND a.leg=0 LEFT JOIN bills b ON b.entry=e.id
  WHERE e.id=? AND e.kind='expense' AND a.person=? AND NOT EXISTS (SELECT 1 FROM reversals WHERE entry=e.id)`,
     c.editId,
-    SELF,
+    owner,
   );
-  if (!old) throw new LedgerError('Select an active personal expense.');
+  if (!old) throw new LedgerError('Select an active expense.');
   if (old.amount !== c.amount || old.bucket !== c.account) {
     if (old.share !== null)
       throw new LedgerError('Split amounts and accounts are fixed. Undo and recreate the bill.');
     const set = await db.getFirstAsync(
       `SELECT 1 FROM entries e JOIN postings p ON p.entry=e.id
-     WHERE e.kind='set' AND e.id>? AND p.person=1 AND p.bucket IN (?,?) AND e.id NOT IN (SELECT entry FROM reversals)`,
+     WHERE e.kind='set' AND e.id>? AND p.person=? AND p.bucket IN (?,?) AND e.id NOT IN (SELECT entry FROM reversals)`,
       c.editId,
+      owner,
       old.bucket,
       c.account,
     );

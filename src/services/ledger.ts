@@ -1,3 +1,4 @@
+import { deleteExpense, restoreExpense } from '../repositories/deletions.ts';
 import { editExpense, receipt, setReceiver } from '../repositories/expenses.ts';
 import { exportData, importData } from '../repositories/backup.ts';
 import type { Receiver, Command, Snapshot } from '../types/ledger.ts';
@@ -67,6 +68,16 @@ export function createLedger(db: Database) {
       }),
     hideAmounts: (hidden: boolean) => run(() => setHidden(db, hidden)),
     dashboard: (change: LayoutChange) => run(() => editDashboard(db, change)),
+    deleteExpense: (id: number, expected: number) =>
+      run(async () => {
+        await requireRevision(db, expected);
+        await deleteExpense(db, id);
+      }),
+    restoreExpense: (id: number, expected: number) =>
+      run(async () => {
+        await requireRevision(db, expected);
+        await restoreExpense(db, id);
+      }),
     undo: (entryId: number, expected: number) =>
       run(async () => {
         await requireRevision(db, expected);

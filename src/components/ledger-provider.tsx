@@ -27,7 +27,10 @@ function createAssistantSession() {
 }
 
 type State = Snapshot &
-  Pick<ReturnType<typeof createLedger>, 'configure' | 'backup' | 'restore'> & {
+  Pick<
+    ReturnType<typeof createLedger>,
+    'configure' | 'backup' | 'restore' | 'deleteExpense' | 'restoreExpense'
+  > & {
     execute: (command: Command, expected?: number) => Promise<Snapshot>;
     undo: (id: number, expected: number) => Promise<Snapshot>;
     dashboard: (change: LayoutChange) => Promise<Snapshot>;
@@ -115,6 +118,8 @@ export function LedgerProvider({ children }: { children: ReactNode }) {
           return result;
         },
         execute: (command, expected) => apply(ledger.execute(command, expected)),
+        deleteExpense: (id, expected) => apply(ledger.deleteExpense(id, expected)),
+        restoreExpense: (id, expected) => apply(ledger.restoreExpense(id, expected)),
         undo: (id, expected) => apply(ledger.undo(id, expected)),
         dashboard: (change) => apply(ledger.dashboard(change)),
         toggleVisibility: () => refresh(ledger.hideAmounts(!data.hidden)),

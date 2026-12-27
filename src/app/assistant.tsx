@@ -1,3 +1,5 @@
+import { expenseLabel } from '../utils/deletion';
+import type { Conversation } from '../voice/conversation';
 import { RecognitionChoices, automatic } from '../components/languages';
 import { conversationLanguage, localeNames, type Locale, type Language } from '../voice/language';
 import { chooseVoice, spokenMoney, hindiReply } from '../voice/replies';
@@ -66,6 +68,7 @@ export default function Assistant() {
   const [missingModel, setMissingModel] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const [phase, setPhase] = useState<Phase>('idle');
+  const [selection, setSelection] = useState<Conversation['selection']>();
   const [pending, setPending] = useState(false);
   const [spoken, setSpoken] = useState(assistant.get().speak);
   const [playback, setPlayback] = useState('');
@@ -95,6 +98,7 @@ export default function Assistant() {
         const hindi = hindiReply(reply, previous);
         if (!focused.current) return;
         assistant.update({ session: reply.session });
+        setSelection(reply.session.selection);
         setPending(!!reply.session.pending);
         setMessage(prefs.ui === 'hi' || lang === 'hi' ? hindi : reply.message);
         if (assistant.get().speak && !hidden) {
@@ -111,7 +115,12 @@ export default function Assistant() {
               );
             else if (focused.current && assistant.get().speak)
               Speech.speak(
-                spokenMoney(spokenLanguage === 'hi' ? hindi : reply.message, spokenLanguage),
+                spokenMoney(
+                  (spokenLanguage === 'hi' ? hindi : reply.message) +
+                    ' ' +
+                    (reply.spokenChoices?.[spokenLanguage] ?? ''),
+                  spokenLanguage,
+                ),
                 {
                   language: voice.language,
                   voice: voice.identifier,
@@ -140,6 +149,7 @@ export default function Assistant() {
         }
       } catch (error) {
         assistant.update({ session: {} });
+        setSelection(undefined);
         setPending(false);
         setMessage(
           error instanceof LedgerError
@@ -226,7 +236,12 @@ export default function Assistant() {
         focused.current = false;
         listener.current?.cancel();
         assistant.update({
-          session: { ...assistant.get().session, pending: undefined, followUp: undefined },
+          session: {
+            ...assistant.get().session,
+            pending: undefined,
+            selection: undefined,
+            followUp: undefined,
+          },
         });
         void Speech.stop().catch(() => {});
       };
@@ -275,6 +290,23 @@ export default function Assistant() {
           {t(message)}
         </Text>
         {!!playback && spoken && <Text style={ui.caption}>{t(playback)}</Text>}
+        {selection && (
+          <View style={{ gap: 8 }}>
+            {selection.matches.map((e, i) => (
+              <ActionButton
+                key={e.id}
+                title={i + 1 + '. ' + expenseLabel(e, prefs.ui === 'hi')}
+                disabled={phase !== 'idle'}
+                onPress={() => void send(String(i + 1))}
+              />
+            ))}
+            <ActionButton
+              title="Cancel"
+              disabled={phase !== 'idle'}
+              onPress={() => void send('Cancel')}
+            />
+          </View>
+        )}
         {pending && (
           <Preview pending={assistant.get().session.pending} change={send} disabled={phase !== 'idle'} />
         )}
@@ -371,6 +403,7 @@ export default function Assistant() {
           t('How much did I spend this week?'),
           t('I paid 1200 online for dinner split with Rahul and Maya'),
           t('Split 1,200 between four people'),
+          t('Delete my last expense'),
           t('Move my money to the top'),
           t('Open history'),
         ].map((text) => (
@@ -399,6 +432,7 @@ export default function Assistant() {
             setMissingModel(false);
             setWarning('');
             setPlayback('');
+            setSelection(undefined);
             setPending(false);
             void Speech.stop().catch(() => {});
           }}

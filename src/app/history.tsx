@@ -1,3 +1,5 @@
+import { useState } from 'react';
+import { ExpenseActions } from '../components/expense-actions';
 import { useLanguage } from '../i18n/preferences';
 import { Alert, FlatList, Text, View } from 'react-native';
 import { ActionButton, Icon, openForm } from '../components/controls';
@@ -71,10 +73,11 @@ function Transaction({ entry }: { entry: Entry }) {
       </Text>
       {entry.undone !== null && (
         <Text style={ui.label}>
-          {t('Undone · ')}
+          {t(entry.deletionRoot ? 'Deleted · ' : 'Undone · ')}
           {dates.format(entry.undone)}
         </Text>
       )}
+      <ExpenseActions entry={entry} />
     </View>
   );
 }
@@ -82,7 +85,8 @@ function Transaction({ entry }: { entry: Entry }) {
 export default function History() {
   const { t } = useLanguage();
 
-  const { history, hasMore, loadMore, latest, revision, undo, money } = useLedger();
+  const [deletedOnly, showDeleted] = useState(false);
+  const { history, deletedExpenses, hasMore, loadMore, latest, revision, undo, money } = useLedger();
   function confirmUndo() {
     if (!latest) return;
     Alert.alert(
@@ -105,7 +109,7 @@ export default function History() {
     <FlatList
       style={ui.screen}
       contentContainerStyle={[ui.content, { gap: 12 }]}
-      data={history}
+      data={deletedOnly ? deletedExpenses : history}
       keyExtractor={(entry) => String(entry.id)}
       contentInsetAdjustmentBehavior="automatic"
       ListHeaderComponent={
@@ -113,19 +117,34 @@ export default function History() {
           <Text accessibilityRole="header" style={ui.title}>
             {t('History')}
           </Text>
-          {latest && <ActionButton title="Undo last transaction" icon="undo" onPress={confirmUndo} />}
+          {(deletedOnly || deletedExpenses.length > 0) && (
+            <ActionButton
+              title={deletedOnly ? 'All transactions' : 'Deleted expenses'}
+              icon={deletedOnly ? 'history' : 'trash-can-outline'}
+              onPress={() => showDeleted(!deletedOnly)}
+            />
+          )}
+          {!deletedOnly && latest && (
+            <ActionButton title="Undo last transaction" icon="undo" onPress={confirmUndo} />
+          )}
         </View>
       }
       renderItem={({ item }) => <Transaction entry={item} />}
       ListEmptyComponent={
-        <View style={ui.card}>
-          <Text style={ui.heading}>{t('No entries yet')}</Text>
-          <Text style={ui.body}>{t('Start with what you already have in cash or online.')}</Text>
-          <ActionButton title="Set balance" primary onPress={() => openForm('set')} />
-        </View>
+        deletedOnly ? (
+          <Text style={ui.body}>{t('No deleted expenses.')}</Text>
+        ) : (
+          <View style={ui.card}>
+            <Text style={ui.heading}>{t('No entries yet')}</Text>
+            <Text style={ui.body}>{t('Start with what you already have in cash or online.')}</Text>
+            <ActionButton title="Set balance" primary onPress={() => openForm('set')} />
+          </View>
+        )
       }
       ListFooterComponent={
-        hasMore ? <ActionButton title="Show older entries" onPress={loadMore} /> : undefined
+        !deletedOnly && hasMore ? (
+          <ActionButton title="Show older entries" onPress={loadMore} />
+        ) : undefined
       }
     />
   );

@@ -273,7 +273,7 @@ export function conversationLanguage(s: string, last?: Language, detected?: Loca
     : 'en';
 }
 const ambiguous = () => new LedgerError('Please give one exact amount in rupees and paise.');
-function tokens(input: string, data?: Snapshot) {
+export function tokens(input: string, data?: Snapshot) {
   const original = digits(input.normalize('NFC'))
     .toLowerCase()
     .trim()
