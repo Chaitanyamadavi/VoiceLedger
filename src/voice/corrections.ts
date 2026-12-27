@@ -1,3 +1,4 @@
+import { correctionInput } from './language.ts';
 import type { Command, Snapshot } from '../types/ledger.ts';
 import { extractDay, normalize, method, classify, title } from './entities.ts';
 import { amountIn } from './numbers.ts';
@@ -7,7 +8,7 @@ import { allocation } from '../repositories/expenses.ts';
 import { LedgerError } from '../utils/money.ts';
 
 export function correct(input: string, c: Command, data: Snapshot, today?: string): Command | undefined {
-  const raw = input
+  const raw = correctionInput(input)
     .trim()
     .replace(/[.!?]+$/, '')
     .replace(/^(?:actually[ ,]+|no[ ,]+|please )+/i, '');

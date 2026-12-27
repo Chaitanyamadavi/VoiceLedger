@@ -1,3 +1,4 @@
+import { useLanguage } from '../i18n/preferences';
 import Material from '@expo/vector-icons/MaterialCommunityIcons';
 import { router } from 'expo-router';
 import type { ComponentProps, ReactNode } from 'react';
@@ -52,6 +53,8 @@ type Action = {
   disabled?: boolean;
 };
 export function ActionButton({ title, onPress, icon, primary, disabled }: Action) {
+  const { t } = useLanguage();
+
   const tint = primary ? color.paper : color.green;
   return (
     <Pressable
@@ -68,7 +71,7 @@ export function ActionButton({ title, onPress, icon, primary, disabled }: Action
       ]}
     >
       {icon && <Icon name={icon} tint={tint} size={20} />}
-      <Text style={[ui.label, { color: tint, flexShrink: 1, textAlign: 'center' }]}>{title}</Text>
+      <Text style={[ui.label, { color: tint, flexShrink: 1, textAlign: 'center' }]}>{t(title)}</Text>
     </Pressable>
   );
 }
@@ -82,6 +85,8 @@ export function Choices<T extends string>({
   selected: T;
   onChange: (value: T) => void;
 }) {
+  const { t } = useLanguage();
+
   return (
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
       {items.map(({ title, value }) => {
@@ -104,7 +109,7 @@ export function Choices<T extends string>({
           >
             {active && <Icon name="check" tint={color.lime} size={17} />}
             <Text style={[ui.label, { color: active ? color.paper : color.ink, flexShrink: 1 }]}>
-              {title}
+              {t(title)}
             </Text>
           </Pressable>
         );

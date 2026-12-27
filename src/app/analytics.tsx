@@ -1,3 +1,4 @@
+import { useLanguage } from '../i18n/preferences';
 import { useState } from 'react';
 import { View, Text } from 'react-native';
 import { Choices, Heading } from '../components/controls';
@@ -17,15 +18,17 @@ function Chart({
   rows: [string, number][];
   count?: boolean;
 }) {
+  const { t } = useLanguage();
+
   const { money, hidden } = useLedger();
   const max = rows.reduce((max, r) => Math.max(max, r[1]), 1);
   return (
     <View style={ui.card}>
-      <Heading>{title}</Heading>
+      <Heading>{t(title)}</Heading>
       {rows.map(([key, n]) => (
         <View key={key} style={{ gap: 7 }}>
           <View style={ui.between}>
-            <Text style={[ui.body, { flex: 1 }]}>{key}</Text>
+            <Text style={[ui.body, { flex: 1 }]}>{t(key)}</Text>
             <Text style={ui.label}>{count ? n : money(n)}</Text>
           </View>
           {!hidden && (
@@ -47,6 +50,8 @@ function Chart({
 }
 
 export default function Analytics() {
+  const { t, locale } = useLanguage();
+
   const { expenses } = useLedger();
   const today = useToday();
   const [key, set] = useState('this month');
@@ -79,7 +84,7 @@ export default function Analytics() {
         <>
           <View style={ui.card}>
             <Heading>
-              {dayLabel(range.start)} – {dayLabel(range.end)}
+              {dayLabel(range.start, locale)} – {dayLabel(range.end, locale)}
             </Heading>
             <SpendingSummary data={data} />
           </View>
@@ -88,14 +93,14 @@ export default function Analytics() {
               <Chart
                 title="Cash vs online"
                 rows={[
-                  ['Cash', data.cash],
-                  ['Online', data.online],
+                  [t('Cash'), data.cash],
+                  [t('Online'), data.online],
                 ]}
               />
               <Chart title="By category" rows={data.byCategory.map((c) => [c.name, c.total])} />
               <Chart
                 title="Daily spending"
-                rows={[...data.days].reverse().map(([day, n]) => [dayLabel(day), n])}
+                rows={[...data.days].reverse().map(([day, n]) => [dayLabel(day, locale), n])}
               />
               <Chart
                 title="Most frequent · entries"

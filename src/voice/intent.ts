@@ -1,3 +1,4 @@
+import { commonInput } from './language.ts';
 import { recognize } from './engine.ts';
 import { normalize } from './entities.ts';
 import type { SpendQuery } from '../ledger/spending.ts';
@@ -80,7 +81,7 @@ function personName(raw: string | undefined, session: Session, data: Snapshot) {
     )
   )
     return;
-  if (!/^[\p{L}][\p{L} '-]*$/u.test(value)) return;
+  if (!/^[\p{L}][\p{L}\p{M} '-]*$/u.test(value)) return;
   return (
     findOwner(data.people, value)?.name ??
     cleanName(value.replace(/(^|\s)\p{L}/gu, (c) => c.toUpperCase()))
@@ -153,7 +154,15 @@ function parse(text: string, ctx: Session, data: Snapshot): Intent {
     };
   if (/\b(qr|qr code)\b/.test(text)) {
     const amount = amountIn(text);
-    if (amount !== undefined && amount > 0 && !/share/.test(text)) return { type: 'qr', amount };
+    if (amount !== undefined && amount > 0 && !/share/.test(text)) {
+      const name = maskNumbers(text)
+        .replace(
+          /\b(online|qr|code|generate|request|make|create|payment|a|an|for|rupees?|paise|paisa|and|of|to|rs)\b|[#₹]/g,
+          ' ',
+        )
+        .trim();
+      return { type: 'qr', amount, person: personName(name, ctx, data) };
+    }
     if (!/share/.test(text)) return ask('What amount should the QR request?', text, 'amount');
     if (!ctx.split) return ask('Split a bill first, or give the exact QR amount.');
     if (ctx.split.extra || amount !== undefined)
@@ -166,7 +175,9 @@ function parse(text: string, ctx: Session, data: Snapshot): Intent {
   }
   if (/^(how much|what(?:'s| is)|show|tell me|check|balance)\b/.test(text)) {
     const raw =
-      text.match(/(?:of |much |is |show |check )([\p{L} '-]+?)['’]s (?:money|balance|funds)/u)?.[1] ??
+      text.match(
+        /(?:of |much |is |show |check )([\p{L}\p{M} '-]+?)['’]s (?:money|balance|funds)/u,
+      )?.[1] ??
       text.match(/\b(?:for|belonging to|holding for|held for) (.+)$/)?.[1] ??
       text.match(/\b(his|her|their) (?:money|balance)/)?.[1];
     if (raw) {
@@ -269,7 +280,7 @@ function parse(text: string, ctx: Session, data: Snapshot): Intent {
       /\b(?:belongs? to|owned by|holding for|is for|from|to|for) ((?!my |cash\b|bank\b|online\b|that\b|me\b)[\p{L}][\p{L} ’'-]*)/u,
     )?.[1] ??
     participants.match(
-      /^(?:i )?(?:lent|lend|repaid|repay|owe|returned|return|assign) ([\p{L} '-]+?)(?: ₹?#| the remaining)/u,
+      /^(?:i )?(?:lent|lend|repaid|repay|owe|returned|return|assign) ([\p{L}\p{M} '-]+?)(?: ₹?#| the remaining)/u,
     )?.[1];
   const person = personName(raw, ctx, data);
   const needPerson = () => ask('Please give the person’s name, or say “somebody else”.', text, 'name');
@@ -380,7 +391,12 @@ export function parseIntent(
   data: Snapshot,
   today = localDay(),
 ): Intent {
-  let text = normalize(input);
+  let text: string;
+  try {
+    text = normalize(commonInput(input, data, session.followUp?.field));
+  } catch (e) {
+    return ask(e instanceof LedgerError ? e.message : 'Please restate the command.');
+  }
   const follow = session.followUp;
   if (follow) {
     const { field, original } = follow;
@@ -406,11 +422,11 @@ export function parseIntent(
     if (
       field === 'name' &&
       /\b(?:borrow|lend|assign|collect|repaid|repay|allocate)\b/.test(original) &&
-      /^[\p{L}' -]+$/u.test(text) &&
+      /^[\p{L}\p{M}' -]+$/u.test(text) &&
       text.split(' ').length <= 3
     ) {
       text = original.replace(/\b(him|her|them)\b/g, '') + ' to ' + text;
-    } else if (field === 'name' && /^[\p{L}' -]+$/u.test(text) && text.split(' ').length <= 3)
+    } else if (field === 'name' && /^[\p{L}\p{M}' -]+$/u.test(text) && text.split(' ').length <= 3)
       text =
         original.replace(/\b(him|her|them)\b/g, text) +
         (/(?:him|her|them)\b/.test(original) ? '' : ' to ' + text);

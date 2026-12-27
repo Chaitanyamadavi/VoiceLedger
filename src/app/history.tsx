@@ -1,3 +1,4 @@
+import { useLanguage } from '../i18n/preferences';
 import { Alert, FlatList, Text, View } from 'react-native';
 import { ActionButton, Icon, openForm } from '../components/controls';
 import { useLedger } from '../components/ledger-provider';
@@ -5,15 +6,21 @@ import { color, ui } from '../components/theme';
 import type { Entry } from '../types/ledger';
 import { describe, titles } from '../utils/entries';
 
-const dates = new Intl.DateTimeFormat('en-IN', {
-  day: 'numeric',
-  month: 'short',
-  year: 'numeric',
-  hour: 'numeric',
-  minute: '2-digit',
-});
+const dateFormat = (locale: string) =>
+  new Intl.DateTimeFormat(locale, {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+  });
 
+const english = dateFormat('en-IN'),
+  hindi = dateFormat('hi-IN');
 function Transaction({ entry }: { entry: Entry }) {
+  const { t, locale } = useLanguage();
+  const dates = locale === 'hi-IN' ? hindi : english;
+
   const { money } = useLedger();
   const { kind, amount } = entry;
   const incoming = ['income', 'borrow', 'collect'].includes(kind);
@@ -30,12 +37,12 @@ function Transaction({ entry }: { entry: Entry }) {
           />
           <Text style={[ui.label, { flexShrink: 1 }]}>
             {entry.settlement
-              ? 'Split receipt'
+              ? t('Split receipt')
               : entry.share
-                ? 'Split bill'
+                ? t('Split bill')
                 : kind === 'income'
-                  ? 'Income'
-                  : titles[kind]}
+                  ? t('Income')
+                  : t(titles[kind])}
           </Text>
         </View>
         <Text selectable style={[ui.heading, { color: tint }]}>
@@ -44,12 +51,12 @@ function Transaction({ entry }: { entry: Entry }) {
         </Text>
       </View>
       <Text selectable style={ui.body}>
-        {describe(entry, money)}
+        {describe(entry, money, t)}
       </Text>
       {kind === 'expense' && (
         <Text style={ui.label}>
-          {entry.description} · {entry.category}
-          {entry.share ? ' · Your share ' + money(entry.share) : ''}
+          {entry.description} · {t(entry.category)}
+          {entry.share ? t(' · Your share ') + money(entry.share) : ''}
         </Text>
       )}
       {!!entry.note && entry.note.toLowerCase() !== entry.description.toLowerCase() && (
@@ -58,27 +65,36 @@ function Transaction({ entry }: { entry: Entry }) {
         </Text>
       )}
       <Text style={ui.caption}>
-        {entry.day} · Logged {dates.format(entry.created)}
+        {entry.day}
+        {t(' · Logged ')}
+        {dates.format(entry.created)}
       </Text>
-      {entry.undone !== null && <Text style={ui.label}>Undone · {dates.format(entry.undone)}</Text>}
+      {entry.undone !== null && (
+        <Text style={ui.label}>
+          {t('Undone · ')}
+          {dates.format(entry.undone)}
+        </Text>
+      )}
     </View>
   );
 }
 
 export default function History() {
+  const { t } = useLanguage();
+
   const { history, hasMore, loadMore, latest, revision, undo, money } = useLedger();
   function confirmUndo() {
     if (!latest) return;
     Alert.alert(
-      'Undo last transaction?',
-      titles[latest.kind] + ' · ' + money(latest.amount) + ' · ' + describe(latest, money),
+      t('Undo last transaction?'),
+      t(titles[latest.kind]) + ' · ' + money(latest.amount) + ' · ' + describe(latest, money, t),
       [
-        { text: 'Cancel', style: 'cancel' },
+        { text: t('Cancel'), style: 'cancel' },
         {
-          text: 'Undo',
+          text: t('Undo'),
           onPress: () => {
             undo(latest.id, revision).catch(() =>
-              Alert.alert('Could not undo. Check the latest entry.'),
+              Alert.alert(t('Could not undo. Check the latest entry.')),
             );
           },
         },
@@ -95,7 +111,7 @@ export default function History() {
       ListHeaderComponent={
         <View style={ui.section}>
           <Text accessibilityRole="header" style={ui.title}>
-            History
+            {t('History')}
           </Text>
           {latest && <ActionButton title="Undo last transaction" icon="undo" onPress={confirmUndo} />}
         </View>
@@ -103,8 +119,8 @@ export default function History() {
       renderItem={({ item }) => <Transaction entry={item} />}
       ListEmptyComponent={
         <View style={ui.card}>
-          <Text style={ui.heading}>No entries yet</Text>
-          <Text style={ui.body}>Start with what you already have in cash or online.</Text>
+          <Text style={ui.heading}>{t('No entries yet')}</Text>
+          <Text style={ui.body}>{t('Start with what you already have in cash or online.')}</Text>
           <ActionButton title="Set balance" primary onPress={() => openForm('set')} />
         </View>
       }

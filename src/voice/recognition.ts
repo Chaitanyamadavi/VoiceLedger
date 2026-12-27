@@ -1,3 +1,4 @@
+import type { Locale, Recognition } from './language.ts';
 import type { ExpoSpeechRecognitionModule } from 'expo-speech-recognition';
 
 type Recognizer = Pick<
@@ -12,17 +13,17 @@ type Recognizer = Pick<
 >;
 export type Phase = 'idle' | 'requesting' | 'listening' | 'processing';
 export type SpeechMode = 'preferred' | 'android' | 'offline-us';
-export type ProviderConsent = false | 'en-IN' | 'en-US';
+export type ProviderConsent = false | Locale;
 
 export function speechError(code: string) {
   switch (code) {
     case 'not-allowed':
       return 'Microphone permission denied. Enable it in Android settings or type below.';
     case 'network':
-      return 'Speech service is offline. Type a command or install an offline English model.';
+      return 'Speech service is offline. Type a command or install an offline language model.';
     case 'language-not-supported':
     case 'language-unavailable':
-      return 'English speech data is unavailable. Install the offline language in Android settings or type below.';
+      return 'The selected speech data is unavailable. Install the offline language in Android settings or type below.';
     case 'no-speech':
     case 'speech-timeout':
       return 'I didn’t hear a complete command. Try again or type below.';
@@ -36,13 +37,19 @@ export function speechError(code: string) {
 type Callbacks = {
   phase: (value: Phase) => void;
   partial: (text: string) => void;
-  final: (text: string) => void;
+  final: (text: string, detected?: Locale) => void;
   error: (message: string, missingModel?: boolean) => void;
   allowNetwork: () => Promise<ProviderConsent>;
 };
 
 // Own one native listening session. Never dispatch partial, cancelled, late or duplicate results.
-export function createRecognizer(native: Recognizer | null, callbacks: Callbacks, androidApi: number) {
+export function createRecognizer(
+  native: Recognizer | null,
+  callbacks: Callbacks,
+  androidApi: number,
+  recognition: Recognition = 'en-IN',
+  preferred: Locale = 'en-IN',
+) {
   let active = false;
   let generation = 0;
   let listeners: { remove: () => void }[] = [];
@@ -84,13 +91,26 @@ export function createRecognizer(native: Recognizer | null, callbacks: Callbacks
       const locale = offline
         ? mode === 'offline-us'
           ? 'en-US'
-          : 'en-IN'
+          : recognition === 'auto'
+            ? preferred
+            : recognition
         : await callbacks.allowNetwork();
       if (!locale) return fail('Voice input cancelled. Text commands work offline.');
       if (!valid()) return;
       const { granted } = await native.requestPermissionsAsync();
       if (!valid()) return;
       if (!granted) return fail(speechError('not-allowed'));
+      const automatic = androidApi >= 34 && recognition === 'auto' && mode !== 'offline-us';
+      let detected: Locale | undefined;
+      if (automatic)
+        listeners.push(
+          native.addListener('languagedetection', (event) => {
+            if (!valid() || event.confidence < 0.8) return;
+            if (/^hi(-|$)/i.test(event.detectedLanguage)) detected = 'hi-IN';
+            else if (/^en(-|$)/i.test(event.detectedLanguage))
+              detected = event.detectedLanguage.toLowerCase() === 'en-us' ? 'en-US' : 'en-IN';
+          }),
+        );
       listeners.push(
         native.addListener('result', (event) => {
           if (!valid()) return;
@@ -101,13 +121,15 @@ export function createRecognizer(native: Recognizer | null, callbacks: Callbacks
             return;
           }
           close();
-          callbacks.final(text);
+          callbacks.final(text, detected);
         }),
       );
       listeners.push(
         native.addListener('error', (event) => {
-          const missing = event.error === 'language-not-supported' || event.error === 'client';
-          fail(speechError(event.error), offline && missing);
+          const missing = ['language-not-supported', 'language-unavailable', 'client'].includes(
+            event.error,
+          );
+          fail(speechError(event.error), offline && (missing || automatic));
         }),
       );
       listeners.push(native.addListener('nomatch', () => fail(speechError('no-speech'))));
@@ -116,6 +138,16 @@ export function createRecognizer(native: Recognizer | null, callbacks: Callbacks
       timer = setTimeout(() => fail(speechError('speech-timeout')), 30000);
       native.start({
         lang: locale,
+        ...(automatic
+          ? {
+              androidIntentOptions: {
+                EXTRA_ENABLE_LANGUAGE_DETECTION: true,
+                EXTRA_LANGUAGE_DETECTION_ALLOWED_LANGUAGES: ['en-IN', 'en-US', 'hi-IN'],
+                EXTRA_ENABLE_LANGUAGE_SWITCH: 'balanced' as const,
+                EXTRA_LANGUAGE_SWITCH_ALLOWED_LANGUAGES: ['en-IN', 'en-US', 'hi-IN'],
+              },
+            }
+          : {}),
         interimResults: true,
         continuous: false,
         maxAlternatives: 1,

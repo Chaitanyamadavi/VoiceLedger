@@ -1,3 +1,4 @@
+import { useLanguage } from '../../i18n/preferences';
 import { useState } from 'react';
 import { Text, View, Pressable } from 'react-native';
 import { ActionButton, Heading, Icon, Page } from '../../components/controls';
@@ -9,6 +10,8 @@ import { spending } from '../../ledger/spending';
 import { router } from 'expo-router';
 
 export default function Calendar() {
+  const { t, locale } = useLanguage();
+
   const today = useToday();
   const [selected, set] = useState(today);
   const { expenses } = useLedger();
@@ -19,7 +22,9 @@ export default function Calendar() {
     return (
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={(n < 0 ? 'Previous' : 'Next') + (Math.abs(n) === 12 ? ' year' : ' month')}
+        accessibilityLabel={
+          (n < 0 ? t('Previous') : t('Next')) + (Math.abs(n) === 12 ? t(' year') : t(' month'))
+        }
         onPress={() => set(next)}
         style={{ padding: 9 }}
       >
@@ -40,7 +45,7 @@ export default function Calendar() {
   return (
     <Page>
       <View style={ui.between}>
-        <Text style={ui.title}>Calendar</Text>
+        <Text style={ui.title}>{t('Calendar')}</Text>
         <ActionButton title="Today" onPress={() => set(today)} />
       </View>
       <View style={[ui.card, { paddingHorizontal: 6, gap: 5 }]}>
@@ -48,17 +53,19 @@ export default function Calendar() {
           {step(-12)}
           {step(-1)}
           <Text accessibilityLiveRegion="polite" style={[ui.label, { flex: 1, textAlign: 'center' }]}>
-            {calendarDate(selected).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })}
+            {calendarDate(selected).toLocaleDateString(locale, { month: 'long', year: 'numeric' })}
           </Text>
           {step(1)}
           {step(12)}
         </View>
         <View style={{ flexDirection: 'row' }}>
-          {'MTWTFSS'.split('').map((d, i) => (
-            <Text key={i} style={[ui.caption, { flex: 1, textAlign: 'center' }]}>
-              {d}
-            </Text>
-          ))}
+          {(locale === 'hi-IN' ? ['सो', 'मं', 'बु', 'गु', 'शु', 'श', 'र'] : 'MTWTFSS'.split('')).map(
+            (d, i) => (
+              <Text key={i} style={[ui.caption, { flex: 1, textAlign: 'center' }]}>
+                {d}
+              </Text>
+            ),
+          )}
         </View>
         {Array.from({ length: 6 }, (_, w) => (
           <View key={w} style={{ flexDirection: 'row' }}>
@@ -73,7 +80,9 @@ export default function Calendar() {
                     accessibilityRole="button"
                     accessibilityState={{ selected: active }}
                     accessibilityLabel={
-                      dayLabel(day) + (marked.has(day) ? ', has expenses' : '') + (now ? ', today' : '')
+                      dayLabel(day, locale) +
+                      (marked.has(day) ? t(', has expenses') : '') +
+                      (now ? ', ' + t('Today') : '')
                     }
                     onPress={() => set(day)}
                     style={{
@@ -116,10 +125,10 @@ export default function Calendar() {
               })}
           </View>
         ))}
-        <Text style={[ui.caption, { textAlign: 'center' }]}>● Days with personal spending</Text>
+        <Text style={[ui.caption, { textAlign: 'center' }]}>{t('● Days with personal spending')}</Text>
       </View>
       <View style={ui.card}>
-        <Heading>{dayLabel(selected)}</Heading>
+        <Heading>{dayLabel(selected, locale)}</Heading>
         <SpendingSummary data={data} />
         {data.items.map((e) => (
           <ExpenseRow key={e.id} entry={e} />

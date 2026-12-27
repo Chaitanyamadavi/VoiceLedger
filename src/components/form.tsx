@@ -1,3 +1,4 @@
+import { useLanguage } from '../i18n/preferences';
 import { useState, type ReactNode } from 'react';
 import { KeyboardAvoidingView, ScrollView, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -40,15 +41,17 @@ export function Field({
   numeric?: boolean;
   maxLength?: number;
 }) {
+  const { t } = useLanguage();
+
   const [focused, setFocused] = useState(false);
   return (
     <View style={{ gap: 7 }}>
-      <Text style={ui.label}>{label}</Text>
+      <Text style={ui.label}>{t(label)}</Text>
       <TextInput
-        accessibilityLabel={label}
+        accessibilityLabel={t(label)}
         value={value}
         onChangeText={set}
-        placeholder={hint}
+        placeholder={hint ? t(hint) : hint}
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
         placeholderTextColor={color.muted}
@@ -77,6 +80,8 @@ export function OwnerField({
   onChange: (value: Owner) => void;
   allowSelf?: boolean;
 }) {
+  const { t } = useLanguage();
+
   const { people } = useLedger();
   const [newName, setNewName] = useState(false);
   const options = people
@@ -84,11 +89,11 @@ export function OwnerField({
     .map((p) => ({ title: p.name, value: String(p.id) }));
   const existing = findOwner(people, value);
   if (!people.some((p) => p.name === UNNAMED)) options.push({ title: UNNAMED, value: 'unnamed' });
-  options.push({ title: '+ New person', value: 'new' });
+  options.push({ title: t('+ New person'), value: 'new' });
 
   return (
     <View style={ui.section}>
-      <Text style={ui.label}>{label}</Text>
+      <Text style={ui.label}>{t(label)}</Text>
       <Choices
         items={options}
         selected={newName ? 'new' : existing ? String(existing.id) : 'unnamed'}
@@ -100,17 +105,22 @@ export function OwnerField({
       />
       {newName && <Field label="Name (optional)" hint={UNNAMED} value={value ?? ''} set={onChange} />}
       {newName && existing && (
-        <Text style={ui.caption}>This will use the existing person “{existing.name}”.</Text>
+        <Text style={ui.caption}>
+          {t('This will use the existing person “')}
+          {existing.name}”.
+        </Text>
       )}
     </View>
   );
 }
 
 export function ErrorText({ message }: { message: string }) {
+  const { t } = useLanguage();
+
   if (!message) return null;
   return (
     <Text selectable accessibilityLiveRegion="assertive" style={[ui.body, { color: color.red }]}>
-      {message}
+      {t(message)}
     </Text>
   );
 }

@@ -1,3 +1,4 @@
+import { useLanguage } from '../i18n/preferences';
 import { categoryFor, categories } from '../ledger/spending';
 import { localDay } from '../utils/dates';
 import { decimalInput, LedgerError, parsePaise } from '../utils/money';
@@ -16,6 +17,8 @@ import { accounts, guidance, titles } from '../utils/entries';
 const debtKinds: DebtKind[] = ['lend', 'borrow', 'collect', 'repay', 'receivable', 'payable'];
 
 export default function EntryForm() {
+  const { t } = useLanguage();
+
   const params = useLocalSearchParams<{ kind?: string; editId?: string; day?: string }>();
   const { execute, people, money, expenses, mappings, revision, hidden } = useLedger();
   const [expected] = useState(revision);
@@ -42,7 +45,7 @@ export default function EntryForm() {
   if (params.editId && (!edit || hidden || kind !== 'expense'))
     return (
       <Form>
-        <Text style={ui.body}>Show amounts and select an active expense.</Text>
+        <Text style={ui.body}>{t('Show amounts and select an active expense.')}</Text>
       </Form>
     );
   const debt = debtKinds.some((item) => item === kind);
@@ -108,7 +111,7 @@ export default function EntryForm() {
     <Form>
       <Stack.Screen
         options={{
-          title: edit ? 'Edit expense' : debt ? 'Debts' : titles[kind],
+          title: edit ? t('Edit expense') : debt ? t('Debts') : t(titles[kind]),
           gestureEnabled: !saving,
         }}
       />
@@ -122,7 +125,7 @@ export default function EntryForm() {
           }}
         />
       )}
-      <Text style={ui.body}>{guidance[kind]}</Text>
+      <Text style={ui.body}>{t(guidance[kind])}</Text>
       <Field
         label={kind === 'set' ? 'New balance (₹)' : 'Amount (₹)'}
         numeric
@@ -147,18 +150,19 @@ export default function EntryForm() {
       )}
       {(kind === 'collect' || kind === 'repay') && (
         <Text style={ui.body}>
-          Outstanding ·{' '}
+          {t('Outstanding ·')}{' '}
           {money((kind === 'collect' ? counterparty?.receivable : counterparty?.payable) ?? 0)}
         </Text>
       )}
       {!noMovement && (
         <View style={ui.section}>
           <Text style={ui.label}>
-            {kind === 'transfer' ? 'From account' : debt ? 'Your account' : 'Account'}
+            {kind === 'transfer' ? t('From account') : debt ? t('Your account') : t('Account')}
           </Text>
           <Choices items={accounts} selected={account} onChange={setAccount} />
           <Text style={ui.body}>
-            Current balance · {money(selected?.[account] ?? 0)}
+            {t('Current balance · ')}
+            {money(selected?.[account] ?? 0)}
             {kind === 'transfer' && (account === 'cash' ? '   →   Online' : '   →   Cash')}
           </Text>
         </View>
@@ -168,7 +172,7 @@ export default function EntryForm() {
         <>
           {!!edit?.share && (
             <Text style={ui.body}>
-              This is a shared bill. Only its details and date can change. Your share is{' '}
+              {t('This is a shared bill. Only its details and date can change. Your share is')}{' '}
               {money(edit.share)}.
             </Text>
           )}
@@ -225,7 +229,7 @@ export default function EntryForm() {
                 ? 'Save debt entry'
                 : kind === 'expense'
                   ? 'Record expense'
-                  : titles[kind]
+                  : t(titles[kind])
         }
         icon="check"
         disabled={saving}

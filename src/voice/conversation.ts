@@ -1,3 +1,6 @@
+import { walletHindi } from './replies.ts';
+import { hi } from '../i18n/hindi.ts';
+import { dialogue } from './language.ts';
 import { correct } from './corrections.ts';
 import { spending } from '../ledger/spending.ts';
 import { localDay } from '../utils/dates.ts';
@@ -20,6 +23,7 @@ type LedgerPort = {
 };
 type Destination = Extract<Intent, { type: 'navigate' }>['path'];
 export type Reply = {
+  hindi?: string;
   message: string;
   session: Conversation;
   path?: Destination;
@@ -47,10 +51,7 @@ export async function respond(
   ledger: LedgerPort,
   today = localDay(),
 ): Promise<Reply> {
-  const text = input
-    .trim()
-    .toLowerCase()
-    .replace(/[.!?]+$/, '');
+  const text = dialogue(input);
   const { pending, ...session } = context;
   if (text === 'reset conversation') return { message: 'Conversation cleared.', session: {} };
   if (/^(cancel|stop|no|no thanks|discard|never mind|nevermind)$/.test(text)) {
@@ -138,6 +139,19 @@ export async function respond(
     else if (c.kind === 'set' || c.kind === 'income') remaining = c.amount;
     else if (c.kind === 'expense') remaining = personal[c.account];
     return {
+      hindi:
+        'दर्ज किया। ' +
+        (c.participants ? 'हर हिस्से के लिए साझा बिल देखें। ' : '') +
+        (c.kind === 'assign' && owner
+          ? walletHindi(personal) + ' ' + walletHindi(owner)
+          : 'person' in c && owner
+            ? owner.name +
+              ' से मिलने हैं ' +
+              rupees(owner.receivable) +
+              ', देने हैं ' +
+              rupees(owner.payable) +
+              '।'
+            : walletHindi('owner' in c && c.owner && owner ? owner : personal)),
       message: c.participants ? 'Saved. Open Splits to request each share. ' + message : message,
       session: {
         account,
@@ -171,6 +185,30 @@ export async function respond(
         .map((e) => e.description + ' ' + rupees(e.spent))
         .join(', ');
       return {
+        hindi:
+          (q.top && biggest
+            ? 'सबसे ज़्यादा खर्च ' + hi(biggest.name) + ' पर ' + rupees(biggest.total) + '। '
+            : '') +
+          (q.term ? hi(q.term) + ' · ' : '') +
+          (q.start === '1000-01-01'
+            ? 'सभी दिन'
+            : q.start === q.end
+              ? q.start
+              : q.start + ' से ' + q.end) +
+          ' · कुल खर्च ' +
+          rupees(result.total) +
+          ' · नकद ' +
+          rupees(result.cash) +
+          ', ऑनलाइन ' +
+          rupees(result.online) +
+          (q.list && list
+            ? '। ' +
+              result.items
+                .slice(0, 8)
+                .map((e) => hi(e.description) + ' ' + rupees(e.spent))
+                .join(', ') +
+              (result.items.length > 8 ? ' और ' + (result.items.length - 8) + ' खर्च' : '')
+            : ''),
         message:
           (q.top && biggest
             ? 'Most spent on ' + biggest.name + ', ' + rupees(biggest.total) + '. '
@@ -195,6 +233,9 @@ export async function respond(
         })
         .filter(Boolean);
       return {
+        hindi: rows.length
+          ? (intent.payable ? 'आपको देने हैं · ' : 'आपको मिलने हैं · ') + rows.join(', ')
+          : 'कोई बकाया नहीं।',
         message: rows.length
           ? (intent.payable ? 'You owe ' : 'Owed to you · ') + rows.join(', ')
           : 'No outstanding payments.',
@@ -207,7 +248,11 @@ export async function respond(
       const p = findOwner(data.people, intent.owner);
       if (!p)
         return { message: 'I could not find that person. Check People for their name.', session: next };
-      return { message: balance(p), session: { ...next, person: intent.owner ?? next.person } };
+      return {
+        hindi: walletHindi(p),
+        message: balance(p),
+        session: { ...next, person: intent.owner ?? next.person },
+      };
     }
     case 'layout':
       await ledger.dashboard(intent.change);
@@ -232,7 +277,18 @@ export async function respond(
           rupees(standard + 1) +
           '.'
         : count + ' people pay ' + rupees(standard) + ' each.';
-      return { message, session: { person: next.person, split: result } };
+      return {
+        hindi:
+          count -
+          extra +
+          ' लोग ' +
+          rupees(standard) +
+          ' प्रति व्यक्ति' +
+          (extra ? ' और ' + extra + ' लोग ' + rupees(standard + 1) + ' प्रति व्यक्ति' : '') +
+          '।',
+        message,
+        session: { person: next.person, split: result },
+      };
     }
     case 'qr':
       return {
@@ -243,6 +299,10 @@ export async function respond(
           '. Check your receiving details. No payment recorded.',
         session: { ...next, person: intent.person ?? next.person },
         path: '/upi',
+        hindi:
+          (intent.person ? intent.person + ' से ' : '') +
+          rupees(intent.amount) +
+          ' का भुगतान अनुरोध। कोई भुगतान दर्ज नहीं हुआ।',
         request: intent.amount,
         participant: intent.participant,
       };
@@ -280,6 +340,15 @@ export async function respond(
         entry.bucket +
         (entry.otherName ? ' → ' + entry.otherName : '');
       return {
+        hindi:
+          hi(titles[entry.kind]) +
+          ' · ' +
+          hi(entry.name) +
+          ' · ' +
+          rupees(entry.amount) +
+          ' · ' +
+          hi(entry.bucket) +
+          '। यह लेनदेन वापस लूँ? हाँ कहें या रद्द करें।',
         message: description + '? Please confirm or cancel.',
         session: {
           ...next,

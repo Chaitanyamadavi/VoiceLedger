@@ -33,23 +33,32 @@ export const accounts: { title: string; value: Account }[] = [
   { title: 'Online', value: 'online' },
 ];
 
-export function describe(entry: Entry, money: (amount: number) => string) {
-  const { name, bucket, otherName, otherBucket, amount, delta, kind } = entry;
+export function describe(
+  entry: Entry,
+  money: (amount: number) => string,
+  t: (s: string) => string = (s) => s,
+) {
+  const { amount, delta, kind } = entry;
+  const person = (name: string | null) => (name === 'You' || name === 'somebody else' ? t(name) : name);
+  const name = person(entry.name),
+    otherName = person(entry.otherName),
+    bucket = t(entry.bucket),
+    otherBucket = t(entry.otherBucket ?? '');
   switch (kind) {
     case 'assign':
       return `${name} → ${otherName} · ${bucket}`;
     case 'transfer':
       return `${name} · ${bucket} → ${otherBucket}`;
     case 'set':
-      return `${name} · ${bucket} · was ${money(amount - delta)}`;
+      return `${name} · ${bucket} · ${t('was')} ${money(amount - delta)}`;
     case 'receivable':
     case 'payable':
-      return `${name} · debt only`;
+      return `${name} · ${t('debt only')}`;
     case 'lend':
     case 'borrow':
     case 'repay':
     case 'collect':
-      return `${name} · your ${otherBucket}`;
+      return `${name} · ${t('your')} ${otherBucket}`;
     default:
       return `${name} · ${bucket}`;
   }

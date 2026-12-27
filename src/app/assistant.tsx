@@ -1,3 +1,7 @@
+import { RecognitionChoices, automatic } from '../components/languages';
+import { conversationLanguage, localeNames, type Locale, type Language } from '../voice/language';
+import { chooseVoice, spokenMoney, hindiReply } from '../voice/replies';
+import { useLanguage } from '../i18n/preferences';
 import { Preview } from '../components/preview';
 import { requireOptionalNativeModule } from 'expo';
 import { router, useFocusEffect, usePreventRemove } from 'expo-router';
@@ -23,15 +27,14 @@ const native =
     ? requireOptionalNativeModule<typeof ExpoSpeechRecognitionModule>('ExpoSpeechRecognition')
     : null;
 
-function allowNetwork() {
+function allowNetwork(locale: Locale, t: (s: string) => string) {
   return new Promise<ProviderConsent>((resolve) =>
     Alert.alert(
-      'Use Android speech services?',
-      'Your Android provider may send audio over the internet. Choose a language to allow one recording, or type offline.',
+      t('Use Android speech services?') + ' · ' + t(localeNames[locale]),
+      t('The Android provider may send this recording over the internet. Allow one recording?'),
       [
-        { text: 'Type instead', style: 'cancel', onPress: () => resolve(false) },
-        { text: 'English (US)', onPress: () => resolve('en-US') },
-        { text: 'English (India)', onPress: () => resolve('en-IN') },
+        { text: t('Type instead'), style: 'cancel', onPress: () => resolve(false) },
+        { text: t('Use once'), onPress: () => resolve(locale) },
       ],
       { cancelable: true, onDismiss: () => resolve(false) },
     ),
@@ -48,6 +51,12 @@ const greeting =
   'Ask about your money, record a transaction or split a bill. Changes need your confirmation.';
 
 export default function Assistant() {
+  const { t, prefs } = useLanguage();
+  const [language, setLanguage] = useState<Language>();
+  const [detected, setDetected] = useState<Locale>();
+  const recognition = prefs.recognition === 'auto' && !automatic ? 'en-IN' : prefs.recognition;
+  const locale: Locale = recognition === 'auto' ? (language === 'hi' ? 'hi-IN' : 'en-IN') : recognition;
+
   const ledger = useLedger();
   const { assistant, hidden } = ledger;
   const [draft, setDraft] = useState('');
@@ -66,7 +75,7 @@ export default function Assistant() {
   const release = usePreventRemove(phase === 'processing');
 
   const send = useCallback(
-    async (input: string) => {
+    async (input: string, providerLanguage?: Locale) => {
       if (!input.trim() || busy.current || !focused.current) return;
       busy.current = true;
       listener.current?.cancel();
@@ -78,25 +87,34 @@ export default function Assistant() {
       setDraft('');
       setLast(input);
       try {
-        const reply = await respond(input, assistant.get().session, ledger, ledger);
+        const previous = assistant.get().session;
+        const reply = await respond(input, previous, ledger, ledger);
+        const lang = conversationLanguage(input, language, providerLanguage);
+        setLanguage(lang);
+        const spokenLanguage = prefs.response === 'follow' ? lang : prefs.response;
+        const hindi = hindiReply(reply, previous);
         if (!focused.current) return;
         assistant.update({ session: reply.session });
         setPending(!!reply.session.pending);
-        setMessage(reply.message);
+        setMessage(prefs.ui === 'hi' || lang === 'hi' ? hindi : reply.message);
         if (assistant.get().speak && !hidden) {
           try {
             await Speech.stop();
-            if (focused.current && assistant.get().speak)
+            const voice = chooseVoice(
+              await Speech.getAvailableVoicesAsync(),
+              spokenLanguage,
+              locale === 'en-US',
+            );
+            if (!voice)
+              setWarning(
+                'Voice unavailable. Install voice data in Android text-to-speech settings or read the answer above.',
+              );
+            else if (focused.current && assistant.get().speak)
               Speech.speak(
-                reply.message.replace(
-                  /₹([\d,]+)(?:\.(\d\d))?/g,
-                  (_, amount: string, paise?: string) =>
-                    amount.replaceAll(',', '') +
-                    ' rupees' +
-                    (paise ? ' and ' + Number(paise) + ' paise' : ''),
-                ),
+                spokenMoney(spokenLanguage === 'hi' ? hindi : reply.message, spokenLanguage),
                 {
-                  language: 'en-IN',
+                  language: voice.language,
+                  voice: voice.identifier,
                   rate: 0.95,
                   onStart: () => setPlayback('Speaking…'),
                   onDone: () => setPlayback('Spoken reply finished'),
@@ -133,17 +151,17 @@ export default function Assistant() {
         setPhase('idle');
       }
     },
-    [assistant, hidden, ledger, release],
+    [assistant, hidden, ledger, release, prefs, locale, language],
   );
 
-  async function downloadEnglish() {
+  async function downloadModel() {
     if (downloading || !native) return;
     setDownloading(true);
     try {
       if (!native.supportsOnDeviceRecognition()) throw new Error();
-      const result = await native.androidTriggerOfflineModelDownload({ locale: 'en-IN' });
+      const result = await native.androidTriggerOfflineModelDownload({ locale });
       if (result.status === 'download_success') {
-        setWarning('English (India) is ready. Tap to speak.');
+        setWarning('Model installed. Tap to speak.');
         setMissingModel(false);
       } else {
         setWarning(
@@ -174,8 +192,11 @@ export default function Assistant() {
         {
           phase: setPhase,
           partial: setDraft,
-          final: (text) => void send(text),
-          allowNetwork,
+          final: (text, detectedLanguage) => {
+            setDetected(detectedLanguage);
+            void send(text, detectedLanguage);
+          },
+          allowNetwork: () => allowNetwork(locale, t),
           error: (reason, missing) => {
             setMissingModel(!!missing);
             setDraft('');
@@ -183,11 +204,13 @@ export default function Assistant() {
           },
         },
         Number(Platform.Version),
+        recognition,
+        locale,
       );
       listener.current = recognizer;
       await recognizer.listen(mode);
     },
-    [hidden, send],
+    [hidden, send, recognition, locale, t],
   );
 
   // Auto-start only after the in-app microphone press, never from a deep link.
@@ -213,8 +236,8 @@ export default function Assistant() {
   if (hidden)
     return (
       <Form>
-        <Heading>Amounts are hidden</Heading>
-        <Text style={ui.body}>Show saved amounts before starting an assistant session.</Text>
+        <Heading>{t('Amounts are hidden')}</Heading>
+        <Text style={ui.body}>{t('Show saved amounts before starting an assistant session.')}</Text>
         <ActionButton title="Show amounts" onPress={ledger.toggleVisibility} />
       </Form>
     );
@@ -227,7 +250,7 @@ export default function Assistant() {
           <Pressable
             accessibilityRole="button"
             hitSlop={10}
-            accessibilityLabel={spoken ? 'Mute spoken answers' : 'Enable spoken answers'}
+            accessibilityLabel={spoken ? t('Mute spoken answers') : t('Enable spoken answers')}
             onPress={() => {
               assistant.update({ speak: !spoken });
               setSpoken(!spoken);
@@ -240,7 +263,8 @@ export default function Assistant() {
         </View>
         {!!last && (
           <Text selectable style={ui.caption}>
-            You · {last}
+            {t('You · ')}
+            {last}
           </Text>
         )}
         <Text
@@ -248,9 +272,9 @@ export default function Assistant() {
           accessibilityLiveRegion="polite"
           style={[ui.body, { color: color.ink, fontSize: 17, lineHeight: 25 }]}
         >
-          {message}
+          {t(message)}
         </Text>
-        {!!playback && spoken && <Text style={ui.caption}>{playback}</Text>}
+        {!!playback && spoken && <Text style={ui.caption}>{t(playback)}</Text>}
         {pending && (
           <Preview pending={assistant.get().session.pending} change={send} disabled={phase !== 'idle'} />
         )}
@@ -293,15 +317,15 @@ export default function Assistant() {
         )}
         {!!warning && (
           <Text accessibilityLiveRegion="polite" style={[ui.body, { color: color.red }]}>
-            {warning}
+            {t(warning)}
           </Text>
         )}
         {missingModel && phase === 'idle' && (
           <>
             <ActionButton
-              title={downloading ? 'Requesting download…' : 'Download English (India) over internet'}
+              title={downloading ? 'Requesting download…' : 'Download selected language over internet'}
               disabled={downloading}
-              onPress={() => void downloadEnglish()}
+              onPress={() => void downloadModel()}
             />
             <ActionButton title="Try English (US) offline" onPress={() => void listen('offline-us')} />
             <ActionButton
@@ -310,9 +334,15 @@ export default function Assistant() {
             />
           </>
         )}
+        <RecognitionChoices disabled={phase !== 'idle'} />
+        {recognition === 'auto' && detected && (
+          <Text style={ui.caption}>
+            {t('Detected')} · {t(localeNames[detected])}
+          </Text>
+        )}
         <TextInput
-          accessibilityLabel="Command"
-          placeholder="Type a command"
+          accessibilityLabel={t('Command')}
+          placeholder={t('Type a command')}
           value={draft}
           onChangeText={setDraft}
           multiline
@@ -329,19 +359,20 @@ export default function Assistant() {
         />
       </View>
       <Text style={ui.caption}>
-        English (India) · Commands are parsed locally. Android speech services may need internet. Use
-        offline voices in device settings, or mute spoken replies.
+        {t(
+          'Commands are processed locally. Android speech services may use the internet. You can type and mute replies.',
+        )}
       </Text>
       <View style={ui.section}>
-        <Heading>Try a command</Heading>
+        <Heading>{t('Try a command')}</Heading>
         {[
-          'How much money is actually mine?',
-          'Deduct 200 for petrol from online',
-          'How much did I spend this week?',
-          'I paid 1200 online for dinner split with Rahul and Maya',
-          'Split 1,200 between four people',
-          'Move my money to the top',
-          'Open history',
+          t('How much money is actually mine?'),
+          t('Deduct 200 for petrol from online'),
+          t('How much did I spend this week?'),
+          t('I paid 1200 online for dinner split with Rahul and Maya'),
+          t('Split 1,200 between four people'),
+          t('Move my money to the top'),
+          t('Open history'),
         ].map((text) => (
           <Pressable
             accessibilityRole="button"
@@ -362,6 +393,8 @@ export default function Assistant() {
             assistant.update({ request: undefined });
             setDraft('');
             setLast('');
+            setLanguage(undefined);
+            setDetected(undefined);
             setMessage(greeting);
             setMissingModel(false);
             setWarning('');

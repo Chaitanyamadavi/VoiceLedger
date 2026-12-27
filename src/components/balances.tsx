@@ -1,3 +1,4 @@
+import { useLanguage } from '../i18n/preferences';
 import { Text, View } from 'react-native';
 import type { Balances } from '../types/ledger';
 import { Icon } from './controls';
@@ -13,6 +14,8 @@ export function WalletRow({
   balances: Balances;
   personal?: boolean;
 }) {
+  const { t } = useLanguage();
+
   const { money } = useLedger();
   const { cash, online } = balances;
   return (
@@ -24,7 +27,7 @@ export function WalletRow({
             tint={personal ? color.green : color.purple}
             size={21}
           />
-          <Text style={[ui.label, { flexShrink: 1 }]}>{title}</Text>
+          <Text style={[ui.label, { flexShrink: 1 }]}>{t(title)}</Text>
         </View>
         <Text selectable style={ui.heading}>
           {money(cash + online)}
@@ -32,10 +35,12 @@ export function WalletRow({
       </View>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 18, paddingLeft: 28 }}>
         <Text selectable style={ui.body}>
-          Cash {money(cash)}
+          {t('Cash ')}
+          {money(cash)}
         </Text>
         <Text selectable style={ui.body}>
-          Online {money(online)}
+          {t('Online ')}
+          {money(online)}
         </Text>
       </View>
     </View>
@@ -43,12 +48,14 @@ export function WalletRow({
 }
 
 export function Debts({ balances }: { balances: Balances }) {
+  const { t } = useLanguage();
+
   const { money } = useLedger();
   return (
     <View style={[ui.row, { flexWrap: 'wrap', gap: 16 }]}>
       {(['receivable', 'payable'] as const).map((bucket) => (
         <View key={bucket} style={{ flexGrow: 1, gap: 4 }}>
-          <Text style={ui.body}>{bucket === 'receivable' ? 'Owed to you' : 'You owe'}</Text>
+          <Text style={ui.body}>{bucket === 'receivable' ? t('Owed to you') : t('You owe')}</Text>
           <Text
             selectable
             style={[ui.heading, { color: bucket === 'receivable' ? color.green : color.red }]}

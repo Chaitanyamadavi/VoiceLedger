@@ -1,3 +1,4 @@
+import { useLanguage } from '../i18n/preferences';
 import { useState } from 'react';
 import { Text, View, Pressable } from 'react-native';
 import type { Conversation } from '../voice/conversation';
@@ -15,6 +16,8 @@ export function Preview({
   change: (s: string) => Promise<void>;
   disabled: boolean;
 }) {
+  const { t } = useLanguage();
+
   const [key, set] = useState('');
   const [input, edit] = useState('');
   if (pending?.kind !== 'save') return null;
@@ -45,7 +48,7 @@ export function Preview({
   return (
     <View style={{ gap: 4 }}>
       <Text style={ui.caption}>
-        Tap a field to correct it or say “make it 250”. Category changes are remembered.
+        {t('Tap a field to correct it or say “make it 250”. Category changes are remembered.')}
       </Text>
       {rows.map(([field, value, fixed]) => (
         <Pressable
@@ -58,8 +61,10 @@ export function Preview({
             edit(value);
           }}
         >
-          <Text style={ui.caption}>{field}</Text>
-          <Text style={[fixed ? ui.label : ui.link, { flex: 1, textAlign: 'right' }]}>{value}</Text>
+          <Text style={ui.caption}>{t(field)}</Text>
+          <Text style={[fixed ? ui.label : ui.link, { flex: 1, textAlign: 'right' }]}>
+            {['Names', 'Person', 'Owner'].includes(field) && value !== 'Personal' ? value : t(value)}
+          </Text>
         </Pressable>
       ))}
       {key && (

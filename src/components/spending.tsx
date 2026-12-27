@@ -1,3 +1,4 @@
+import { useLanguage } from '../i18n/preferences';
 import { router } from 'expo-router';
 import { Pressable, Text, View, AppState } from 'react-native';
 import { useState, useEffect } from 'react';
@@ -24,22 +25,31 @@ export function SpendingSummary({
 }: {
   data: { total: number; cash: number; online: number; items: Expense[] };
 }) {
+  const { t } = useLanguage();
+
   const { money } = useLedger();
   return (
     <View style={{ gap: 6 }}>
       <Text style={ui.title}>{money(data.total)}</Text>
       <Text selectable style={ui.body}>
-        Cash {money(data.cash)} · Online {money(data.online)}
+        {t('Cash ')}
+        {money(data.cash)}
+        {t(' · Online ')}
+        {money(data.online)}
       </Text>
       <Text style={ui.caption}>
-        {data.items.length} personal {data.items.length === 1 ? 'expense' : 'expenses'} · your share of
-        splits only
+        {data.items.length}
+        {t(' personal ')}
+        {t(data.items.length === 1 ? 'expense' : 'expenses')}
+        {t(' · your share of splits only')}
       </Text>
     </View>
   );
 }
 
 export function ExpenseRow({ entry: e }: { entry: Expense }) {
+  const { t, locale } = useLanguage();
+
   const { money, hidden } = useLedger();
   return (
     <Pressable
@@ -55,12 +65,12 @@ export function ExpenseRow({ entry: e }: { entry: Expense }) {
         <Text style={ui.heading}>{money(e.spent)}</Text>
       </View>
       <Text style={ui.body}>
-        {e.category} · {e.bucket}
-        {e.share ? ' · split' : ''}
+        {t(e.category)} · {t(e.bucket)}
+        {e.share ? t(' · split') : ''}
       </Text>
       <Text style={ui.caption}>
-        {dayLabel(e.day)} ·{' '}
-        {new Date(e.created).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}
+        {dayLabel(e.day, locale)} ·{' '}
+        {new Date(e.created).toLocaleTimeString(locale, { hour: 'numeric', minute: '2-digit' })}
         {hidden ? '' : '   ·   Edit'}
       </Text>
     </Pressable>

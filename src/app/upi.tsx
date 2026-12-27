@@ -1,3 +1,4 @@
+import { useLanguage } from '../i18n/preferences';
 import { router, useLocalSearchParams } from 'expo-router';
 import { captureRef } from 'react-native-view-shot';
 import { shareAsync } from 'expo-sharing';
@@ -16,6 +17,8 @@ function generate(id: string, name: string, amount: string, description = '') {
 }
 
 export default function Upi() {
+  const { t } = useLanguage();
+
   const { assistant, receiver, configure, bills, hidden } = useLedger();
   const { participant, setup } = useLocalSearchParams<{ participant?: string; setup?: string }>();
   const bill = bills.find((b) => b.participants.some((m) => m.id === Number(participant)));
@@ -47,7 +50,9 @@ export default function Upi() {
   if (participant && (!member || !member.due || member.due !== request || hidden))
     return (
       <Form>
-        <Text style={ui.body}>Show amounts and select a current outstanding share in Splits.</Text>
+        <Text style={ui.body}>
+          {t('Show amounts and select a current outstanding share in Splits.')}
+        </Text>
       </Form>
     );
   async function share(image: boolean) {
@@ -89,12 +94,15 @@ export default function Upi() {
       {qr ? (
         <>
           <View style={[ui.card, { alignItems: 'center' }]}>
-            <Heading>Scan to pay {rupees(qr.amount)}</Heading>
+            <Heading>
+              {t('Scan to pay ')}
+              {rupees(qr.amount)}
+            </Heading>
             <View
               ref={ref}
               collapsable={false}
               accessible
-              accessibilityLabel="UPI payment QR code"
+              accessibilityLabel={t('UPI payment QR code')}
               onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
               style={{ width: '100%', maxWidth: 320, aspectRatio: 1, backgroundColor: 'white' }}
             >
@@ -121,8 +129,10 @@ export default function Upi() {
           </View>
           <Text style={ui.body}>
             {member
-              ? 'Verify the deposit in your bank, then use Mark received in Splits once.'
-              : 'Check the recipient and amount in the payment app. Verify the deposit before recording it.'}
+              ? t('Verify the deposit in your bank, then use Mark received in Splits once.')
+              : t(
+                  'Check the recipient and amount in the payment app. Verify the deposit before recording it.',
+                )}
           </Text>
           <ActionButton title="Share QR image" primary disabled={!unit} onPress={() => share(true)} />
           <ActionButton title="Share UPI link" onPress={() => share(false)} />
@@ -130,12 +140,17 @@ export default function Upi() {
         </>
       ) : (
         <>
-          <Text style={ui.body}>Enter your own receiving details. A QR never records a payment.</Text>
+          <Text style={ui.body}>
+            {t('Enter your own receiving details. A QR never records a payment.')}
+          </Text>
           <Field label="Your UPI ID" value={id} set={setId} hint="name@bank" maxLength={100} />
           <Field label="Account holder name" value={name} set={setName} />
           {!setup &&
             (member ? (
-              <Heading>Remaining · {rupees(member.due)}</Heading>
+              <Heading>
+                {t('Remaining · ')}
+                {rupees(member.due)}
+              </Heading>
             ) : (
               <Field label="Amount (₹)" value={input} set={setInput} numeric hint="0.00" />
             ))}
@@ -158,7 +173,9 @@ export default function Upi() {
         </>
       )}
       <Text style={ui.caption}>
-        VoiceLedger cannot verify the UPI ID or confirm payments. Generating a QR does not record income.
+        {t(
+          'VoiceLedger cannot verify the UPI ID or confirm payments. Generating a QR does not record income.',
+        )}
       </Text>
     </Form>
   );

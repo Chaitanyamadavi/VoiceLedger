@@ -50,8 +50,8 @@ export function period(key: string, today = localDay()): Range {
       return { start: today, end: today };
   }
 }
-export function dayLabel(day: string) {
-  return calendarDate(day).toLocaleDateString('en-IN', {
+export function dayLabel(day: string, locale = 'en-IN') {
+  return calendarDate(day).toLocaleDateString(locale, {
     day: 'numeric',
     month: 'short',
     year: 'numeric',

@@ -1,3 +1,4 @@
+import { useLanguage } from '../i18n/preferences';
 import { router } from 'expo-router';
 import { Alert, Keyboard, Text, View } from 'react-native';
 import type { Account } from '../types/ledger';
@@ -13,6 +14,8 @@ import { splitBill } from '../utils/tools';
 import { useLedger } from '../components/ledger-provider';
 
 export default function Split() {
+  const { t } = useLanguage();
+
   const { assistant, execute, revision } = useLedger();
   const [amount, setAmount] = useState('');
   const [count, setCount] = useState('2');
@@ -29,20 +32,20 @@ export default function Split() {
       const total = parsePaise(amount);
       const { participants, share } = allocation(total, names);
       Alert.alert(
-        'Record full bill?',
-        'Debit ' +
+        t('Record full bill?'),
+        t('Debit ') +
           rupees(total) +
-          ' from personal ' +
-          account +
-          '. Your share is ' +
+          t(' from personal ') +
+          t(account) +
+          t('. Your share is ') +
           rupees(share) +
-          '. Others owe ' +
+          t('. Others owe ') +
           rupees(total - share) +
           '.',
         [
-          { text: 'Cancel', style: 'cancel' },
+          { text: t('Cancel'), style: 'cancel' },
           {
-            text: 'Record',
+            text: t('Record'),
             onPress: async () => {
               lock(true);
               try {
@@ -62,14 +65,14 @@ export default function Split() {
                 router.replace('/splits');
               } catch (e) {
                 lock(false);
-                Alert.alert(e instanceof LedgerError ? e.message : 'Could not save bill.');
+                Alert.alert(e instanceof LedgerError ? t(e.message) : t('Could not save bill.'));
               }
             },
           },
         ],
       );
     } catch (e) {
-      Alert.alert(e instanceof LedgerError ? e.message : 'Check the shares.');
+      Alert.alert(e instanceof LedgerError ? t(e.message) : t('Check the shares.'));
     }
   }
   function calculate() {
@@ -82,15 +85,16 @@ export default function Split() {
       assistant.update({ session: { person: assistant.get().session.person, split } });
       setError('');
     } catch (e) {
-      setError(e instanceof LedgerError ? e.message : 'Check the amount and number of people.');
+      setError(e instanceof LedgerError ? t(e.message) : 'Check the amount and number of people.');
     }
   }
 
   return (
     <Form>
       <Text style={ui.body}>
-        Divide a bill equally, including yourself. Calculate first. Record only if you paid the full bill
-        and haven’t already entered it.
+        {t(
+          'Divide a bill equally, including yourself. Calculate first. Record only if you paid the full bill and haven’t already entered it.',
+        )}
       </Text>
       <Field
         label="Bill total (₹)"
@@ -115,7 +119,7 @@ export default function Split() {
       <ActionButton title="Calculate shares" primary onPress={calculate} />
       {result && (
         <View style={ui.card} accessibilityLiveRegion="polite">
-          <Heading>Individual shares</Heading>
+          <Heading>{t('Individual shares')}</Heading>
           <Text selectable style={ui.heading}>
             {result.count - result.extra} × {rupees(result.standard)}
           </Text>
@@ -125,7 +129,7 @@ export default function Split() {
                 {result.extra} × {rupees(result.standard + 1)}
               </Text>
               <Text style={ui.body}>
-                The second group pays one extra paisa each to match the bill exactly.
+                {t('The second group pays one extra paisa each to match the bill exactly.')}
               </Text>
             </>
           )}
@@ -133,8 +137,11 @@ export default function Split() {
       )}
       {result && (
         <>
-          <Heading>Record a bill you paid</Heading>
-          <Text style={ui.body}>Your share · {rupees(result.standard + (result.extra ? 1 : 0))}</Text>
+          <Heading>{t('Record a bill you paid')}</Heading>
+          <Text style={ui.body}>
+            {t('Your share · ')}
+            {rupees(result.standard + (result.extra ? 1 : 0))}
+          </Text>
           <Field
             label="Bill description"
             hint="Dinner"
@@ -143,7 +150,7 @@ export default function Split() {
             maxLength={200}
           />
           <Field label="Date · YYYY-MM-DD" value={day} set={date} />
-          <Text style={ui.label}>Paid from</Text>
+          <Text style={ui.label}>{t('Paid from')}</Text>
           <Choices items={accounts} selected={account} onChange={select} />
           {names.map((value, i) => (
             <Field

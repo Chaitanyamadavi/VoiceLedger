@@ -1,3 +1,4 @@
+import { useLanguage } from '../../i18n/preferences';
 import { router } from 'expo-router';
 import { Text, View } from 'react-native';
 import { Debts, WalletRow } from '../../components/balances';
@@ -7,26 +8,31 @@ import { ui } from '../../components/theme';
 import { SELF, summarize, outstanding } from '../../ledger/rules';
 
 export default function People() {
+  const { t } = useLanguage();
+
   const { people, bills, money } = useLedger();
   const { others } = summarize(people);
   const due = outstanding(bills, others.receivable);
   return (
     <Page>
       <Text accessibilityRole="header" style={ui.title}>
-        People
+        {t('People')}
       </Text>
       <View style={ui.card}>
-        <Heading>Outstanding debts</Heading>
+        <Heading>{t('Outstanding debts')}</Heading>
         <Debts balances={{ ...others, receivable: due.receivable }} />
         {!!due.splitTotal && (
           <>
             <Text style={ui.body}>
-              Loans {money(others.receivable)} · Split shares {money(due.splitTotal)}
+              {t('Loans ')}
+              {money(others.receivable)}
+              {t(' · Split shares ')}
+              {money(due.splitTotal)}
             </Text>
             <ActionButton title="Collect split payments" onPress={() => router.navigate('/splits')} />
           </>
         )}
-        <Text style={ui.caption}>Debts are tracked separately from the money you hold.</Text>
+        <Text style={ui.caption}>{t('Debts are tracked separately from the money you hold.')}</Text>
         <ActionButton
           title="Record or settle a loan"
           icon="hand-coin-outline"
@@ -42,10 +48,12 @@ export default function People() {
           onPress={() => openForm('assign')}
         />
       </View>
-      <Heading>By person</Heading>
+      <Heading>{t('By person')}</Heading>
       {people.length === 1 && (
         <Text style={ui.body}>
-          Add a person when you record a debt or assign money. Leave the name blank for “Somebody else”.
+          {t(
+            'Add a person when you record a debt or assign money. Leave the name blank for “Somebody else”.',
+          )}
         </Text>
       )}
       {people
@@ -57,7 +65,9 @@ export default function People() {
             <Debts balances={{ ...p, receivable: p.receivable + (due.byName.get(p.name) ?? 0) }} />
             {!!due.byName.get(p.name) && (
               <Text style={ui.caption}>
-                Includes {money(due.byName.get(p.name) ?? 0)} from shared bills
+                {t('Includes ')}
+                {money(due.byName.get(p.name) ?? 0)}
+                {t(' from shared bills')}
               </Text>
             )}
           </View>

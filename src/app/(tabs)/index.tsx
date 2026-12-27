@@ -1,3 +1,4 @@
+import { useLanguage } from '../../i18n/preferences';
 import { ExpenseRow, SpendingSummary, useToday } from '../../components/spending';
 import { spending } from '../../ledger/spending';
 import { router } from 'expo-router';
@@ -21,22 +22,26 @@ function QuickAction({
   bg: string;
   onPress: () => void;
 }) {
+  const { t } = useLanguage();
+
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={title}
+      accessibilityLabel={t(title)}
       onPress={onPress}
       style={({ pressed }) => ({ flex: 1, alignItems: 'center', gap: 8, opacity: pressed ? 0.5 : 1 })}
     >
       <View style={{ backgroundColor: bg, borderRadius: 18, padding: 14 }}>
         <Icon name={icon} tint={tint} size={26} />
       </View>
-      <Text style={[ui.label, { fontSize: 13, textAlign: 'center' }]}>{title}</Text>
+      <Text style={[ui.label, { fontSize: 13, textAlign: 'center' }]}>{t(title)}</Text>
     </Pressable>
   );
 }
 
 export default function Dashboard() {
+  const { t } = useLanguage();
+
   const day = useToday();
   const { expenses, layout, people, hidden, toggleVisibility, money } = useLedger();
   const { personal, others, total, cash, online } = summarize(people);
@@ -56,7 +61,7 @@ export default function Dashboard() {
         <View style={{ flexDirection: 'row' }}>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="History"
+            accessibilityLabel={t('History')}
             style={{ padding: 10 }}
             onPress={() => router.push('/history')}
           >
@@ -64,7 +69,7 @@ export default function Dashboard() {
           </Pressable>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Settings"
+            accessibilityLabel={t('Settings')}
             style={{ padding: 10 }}
             onPress={() => router.push('/settings')}
           >
@@ -72,7 +77,7 @@ export default function Dashboard() {
           </Pressable>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={hidden ? 'Show amounts' : 'Hide amounts'}
+            accessibilityLabel={hidden ? t('Show amounts') : t('Hide amounts')}
             onPress={toggleVisibility}
             style={{ padding: 12 }}
           >
@@ -96,7 +101,7 @@ export default function Dashboard() {
                 }}
               >
                 <View style={{ gap: 4 }}>
-                  <Text style={[ui.label, { color: '#D3EBE5' }]}>Total money held</Text>
+                  <Text style={[ui.label, { color: '#D3EBE5' }]}>{t('Total money held')}</Text>
                   <Text
                     selectable
                     adjustsFontSizeToFit
@@ -116,7 +121,7 @@ export default function Dashboard() {
                           tint={color.lime}
                           size={18}
                         />
-                        <Text style={{ fontSize: 14, color: '#D3EBE5' }}>{label}</Text>
+                        <Text style={{ fontSize: 14, color: '#D3EBE5' }}>{t(label)}</Text>
                       </View>
                       <Text selectable style={[ui.heading, { color: color.paper, fontSize: 20 }]}>
                         {money(label === 'Cash' ? cash : online)}
@@ -147,7 +152,7 @@ export default function Dashboard() {
             )}
             {card === 'personal' && (
               <View style={ui.card}>
-                <Heading>Spent today</Heading>
+                <Heading>{t('Spent today')}</Heading>
                 <SpendingSummary data={spending(expenses, { start: day, end: day })} />
                 <ActionButton
                   title="Spending analytics"
@@ -164,13 +169,13 @@ export default function Dashboard() {
             {card === 'people' && (
               <View style={ui.section}>
                 <View style={ui.between}>
-                  <Heading>By person</Heading>
+                  <Heading>{t('By person')}</Heading>
                   <Pressable
                     accessibilityRole="button"
                     hitSlop={12}
                     onPress={() => router.navigate('/people')}
                   >
-                    <Text style={ui.link}>People & debts</Text>
+                    <Text style={ui.link}>{t('People & debts')}</Text>
                   </Pressable>
                 </View>
                 <View style={ui.card}>
@@ -178,8 +183,9 @@ export default function Dashboard() {
                     owners.map((p) => <WalletRow key={p.id} title={p.name} balances={p} />)
                   ) : (
                     <Text style={ui.body}>
-                      No money held for others yet. Assign part of an existing balance or add money for
-                      someone.
+                      {t(
+                        'No money held for others yet. Assign part of an existing balance or add money for someone.',
+                      )}
                     </Text>
                   )}
                   <ActionButton
@@ -225,11 +231,13 @@ export default function Dashboard() {
           </View>
         ))}
       <View style={ui.card}>
-        <Heading>Recent expenses</Heading>
+        <Heading>{t('Recent expenses')}</Heading>
         {expenses.slice(0, 4).map((e) => (
           <ExpenseRow key={e.id} entry={e} />
         ))}
-        {!expenses.length && <Text style={ui.body}>Your personal expenses will appear here.</Text>}
+        {!expenses.length && (
+          <Text style={ui.body}>{t('Your personal expenses will appear here.')}</Text>
+        )}
         <ActionButton title="Full transaction history" onPress={() => router.push('/history')} />
       </View>
     </Page>

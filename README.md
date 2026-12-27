@@ -1,12 +1,12 @@
 # VoiceLedger
 
-VoiceLedger is an Android-first personal ledger built with Expo SDK 58, React Native, TypeScript, Expo Router and expo-sqlite. Phase 3 adds editable voice previews, personal spending reports, saved shared bills, participant payment requests and local backups. Android speech input, typed commands and spoken replies share one command engine. A new ledger starts with zero cash, zero online funds and no transactions.
+VoiceLedger is an Android-first personal ledger built with Expo SDK 58, React Native, TypeScript, Expo Router and expo-sqlite. It supports English, Hindi and Hinglish commands alongside editable voice previews, personal spending reports, saved shared bills, participant payment requests and local backups. Android speech input, typed commands and spoken replies share one command engine. A new ledger starts with zero cash, zero online funds and no transactions.
 
 ## Install the personal test APK
 
 The standalone `dist/VoiceLedger.apk` runs without Metro, Expo Go, a login or API keys. It includes ARM64 for modern phones and x86-64 for the emulator. The minimum Android API is 24. This is a release-mode build using the Expo template's debug signing key for local testing. Use a private signing key before distributing an app or keeping real records.
 
-1. Keep the installed app and its data. Copy `dist/VoiceLedger.apk` (1.1.0, version code 2) to your phone over USB.
+1. Export a backup from Settings first. Keep the installed app and its data. Copy `dist/VoiceLedger.apk` (1.2.0, version code 3) to your phone over USB.
 2. Open the file in the phone's file manager and select **Update** on the existing installation. If Android asks, allow this source for the install, then turn that permission off again.
 3. Open **VoiceLedger**. Check Home and History against the previous installation. Export a backup in Settings. On a new installation, use **Set balance** for existing money.
 
@@ -89,7 +89,7 @@ Tap the microphone for each utterance or type in the same screen. Live partial r
 | “Undo my last transaction” | Previews the latest active entry for reversal |
 | “Open history”, “Move my money to the top”, “Hide the people card” | Navigates or adjusts the Home layout |
 
-The local parser handles English, common romanized Hinglish, Indian grouping, lakh, crore and paise. Give one action at a time. Check the entire preview. Say “Actually, make it 250”, “use cash”, “date to yesterday”, “description to lunch”, “category to Commute” or tap a field to correct it. Confirm only after the updated preview is right. Category corrections remember a mapping for the normalized description. Manual forms also offer a remember option.
+The local parser handles English, Roman Hindi, Devanagari Hindi, Hinglish, Indian grouping, lakh, crore and paise. Give one action at a time. Check the entire preview. Say “Actually, make it 250”, “use cash”, “date to yesterday”, “description to lunch”, “category to Commute” or tap a field to correct it. Confirm only after the updated preview is right. Category corrections remember a mapping for the normalized description. Manual forms also offer a remember option.
 
 - “Deduct 200 for petrol from online” and “Paid 200 for fuel using my bank account” both propose Petrol under Transport. If no purpose is provided the editable label defaults to Expense. Unrecognized descriptions default to Other.
 - “I paid 1200 for dinner. Split it between four people including me” prompts for the account. Edit **Names** with three comma-separated names before confirming, or say “names to Rahul and Maya and Tina”. Each owes ₹300. “Generate Rahul’s payment QR” selects his outstanding share. If multiple bills match, choose one on Splits. “Rahul returned his share online” still requires confirmation.
@@ -98,7 +98,23 @@ The local parser handles English, common romanized Hinglish, Indian grouping, la
 
 The parser can ask for clarification or miss unusual expressions. Use the manual forms for unsupported requests.
 
-Android chooses the speech provider. On Android 13+ the app prefers the dedicated on-device recognizer when available. Otherwise it asks before each use of a provider that may transmit audio over the internet. If the model is missing, tap **Download English (India) over internet** to request the language pack on Android 13+, or install it through Android settings. You can also try offline English (US) or explicitly allow the default Android provider for one utterance in English (India) or English (US). On the Android 13 Google APIs emulator, use Settings → System → Languages and input → On-screen keyboard → Google Voice Typing → Add a language to install an available pack. Model availability depends on the provider. Missing services, denied microphone permission or language errors leave typing available. Android text-to-speech can also depend on a network voice. Select an offline voice or mute replies for private use. VoiceLedger does not save recordings or transcripts.
+### Languages and speech on a phone
+
+Open **Settings → Languages / भाषाएँ**. These preferences persist on this device, separately from ledger exports.
+
+- **Interface** selects English or हिन्दी for labels, warnings and summaries. Names and saved free text stay as recorded.
+- **Recognition** selects English (India), English (US) or Hindi (India). On Android 14+ **Automatic** asks the provider for language detection and balanced switching. This depends on the engine and installed models. Choose manually on the assistant screen if switching fails. The parser accepts either script regardless of the microphone setting.
+- **Spoken replies** can follow the conversation or stay in English or Hindi. Check the available voices and the assistant’s speech toggle. For missing voices, search Android settings for **Text-to-speech output**, open the engine’s settings and install voice data. Some engines may use the internet for synthesis. Mute replies for privacy.
+
+On Android 13+ the app prefers Android's dedicated on-device recognizer when supported. Search Android settings for **Offline speech recognition** or use the language download button after a model error. Install Hindi and the desired English packs while connected. The system provider may send audio over the internet. VoiceLedger asks before using that provider for one utterance. Declining, a missing service or a failed download leaves typed commands available. VoiceLedger does not save recordings or transcripts.
+
+Try these checks on a test ledger, tapping the microphone for each turn. Read the transcript and preview before confirming. Cancel to avoid changes on a real ledger.
+
+1. Leave the interface in English, choose Hindi recognition and follow-conversation replies. Say “आज कितना खर्च हुआ?” Listen for the Hindi reply. Repeat in English with “What did I spend today?” after selecting each English locale.
+2. With at least ₹250 of personal online funds, say “Online se 200 petrol ke liye kaat do”, then “Nahi, 250 kar do”. Expect one pending ₹250 Petrol expense. Say “Haan” only if you intend to save. Check History for one expense. “Pichla transaction undo karo” needs a second confirmation to reverse it.
+3. Try “मेरे पास पाँच हजार रुपये नकद हैं।” Check for an adjustment to ₹5,000 and cancel. “Dedh sau” means ₹150 and “dhai hazaar” means ₹2,500. Give one amount per operation. For ambiguous dates such as *kal*, specify yesterday or a date when prompted.
+4. Say “1200 rupaye chaar logon mein baant do” and check ₹300 each. “Rahul ke liye 300 ka QR bana do” opens a payment request. Check the receiving UPI details and amount without making a payment.
+5. Switch the interface to हिन्दी, choose a different spoken language and restart to check persistence. On supported phones try the same sequence in Automatic, then in airplane mode with offline packs. Compare the displayed transcript with what you said before evaluating the parser.
 
 ### Choosing the right debt operation
 
@@ -124,7 +140,8 @@ Use a loan or repayment operation once for each movement. Recording a separate i
 | `src/repositories/` | Parameterized owner, entry, posting, preference, history, participant and backup queries |
 | `src/services/ledger.ts` | Serialized database access, transaction boundaries and validated snapshots |
 | `src/utils/` | INR parsing and display, history descriptions, equal splits and QR encoding |
-| `src/voice/` | Native recognition lifecycle, number parsing, intent extraction and conversational context |
+| `src/voice/` | Android recognition, bilingual normalization, integer money extraction, shared intent and correction handling, conversation state and spoken summaries |
+| `src/i18n/` | Hindi translations and preferences persisted via the separate Expo SQLite key-value store |
 | `tests/` | Node tests using real SQLite through a small adapter |
 
 ### Financial invariants
@@ -144,11 +161,12 @@ The app uses `voiceledger.db` in Expo SQLite's app storage. There is no account,
 ```sh
 npm test
 npm run evaluate
+npm run evaluate:languages
 npx @expo/agent-cli typecheck
 npx @expo/agent-cli lint
 npx @expo/agent-cli doctor
 npx @expo/agent-cli install --check
-npx @expo/agent-cli export --platform android --max-workers 1 --output-dir .expo/phase3bundle
+npx @expo/agent-cli export --platform android --max-workers 1 --output-dir .expo/multibundle
 npx @expo/agent-cli smoke --android
 npm audit
 ```
@@ -161,8 +179,10 @@ For device review, start with a fresh test ledger. Set a cash balance, transfer 
 
 Run `npm run evaluate` for both JSON datasets, or `npm run evaluate -- golden` for development only. Fixtures use synthetic data, 26 December 2026 as today, Rahul as the last person, ₹1,000 remaining online, a ₹300 outstanding share and an optional ₹200 Petrol preview. Each row lists text, intent, integer paise, method, description, date (range start for queries), person, count, search term, clarification field, category, context and highest-spend flag. Null and absent fields are unscored. Complete accuracy requires every labeled field, plus the expected ownership for mutations. Clarification cases require a question and the specified field where labeled. The held-out suite is separate from the development examples. Both evaluate transcript interpretation, independent of microphone accuracy.
 
+Run `npm run evaluate:languages` for the multilingual suites. The development set contains 108 distinct commands per language and the held-out file contains 24 more per language. Each row aligns English, Hindi and Hinglish with one expected structure. The synthetic context uses 26 December 2026, ₹5,400 cash, ₹8,991 online remaining and Rahul as the prior person. The evaluator checks labeled fields, ownership, unexpected people and unexpected search terms. Clarification/rejection requires an ask result with a message and the expected field when specified. Both datasets test parser behavior on text. They cannot measure audio transcription, accent handling, switching or playback quality. See `dist/Verification.md` alongside the local APK for results.
+
 ## Roadmap
 
-- Additional languages, speech model setup guidance and more conversational variations.
+- Broader regional vocabulary, date disambiguation and device testing across recognition providers.
 - Custom shares and more extensive participant management.
 - Encrypted backups, stronger storage protections and private release signing before wider distribution.

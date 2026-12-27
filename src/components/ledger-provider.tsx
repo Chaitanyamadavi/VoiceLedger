@@ -1,3 +1,4 @@
+import { useLanguage } from '../i18n/preferences';
 import type { Conversation } from '../voice/conversation';
 import type { LayoutChange } from '../ledger/dashboard';
 import { useSQLiteContext } from 'expo-sqlite';
@@ -45,6 +46,8 @@ export function useLedger() {
 }
 
 export function LedgerProvider({ children }: { children: ReactNode }) {
+  const { t } = useLanguage();
+
   const [assistant] = useState(createAssistantSession);
   const database = useSQLiteContext();
   const ledger = useMemo(() => createLedger(database), [database]);
@@ -72,7 +75,7 @@ export function LedgerProvider({ children }: { children: ReactNode }) {
       <View style={ui.center}>
         {failed ? (
           <>
-            <Text style={ui.body}>Could not read your ledger.</Text>
+            <Text style={ui.body}>{t('Could not read your ledger.')}</Text>
             <Button
               title="Try again"
               onPress={() => {
@@ -82,7 +85,7 @@ export function LedgerProvider({ children }: { children: ReactNode }) {
             />
           </>
         ) : (
-          <ActivityIndicator accessibilityLabel="Loading ledger" color={color.green} />
+          <ActivityIndicator accessibilityLabel={t('Loading ledger')} color={color.green} />
         )}
       </View>
     );
@@ -94,7 +97,9 @@ export function LedgerProvider({ children }: { children: ReactNode }) {
   }
 
   function refresh(work: Promise<Snapshot>) {
-    work.then(setData).catch(() => Alert.alert('Could not update your ledger', 'Please try again.'));
+    work
+      .then(setData)
+      .catch(() => Alert.alert(t('Could not update your ledger'), t('Please try again.')));
   }
 
   return (

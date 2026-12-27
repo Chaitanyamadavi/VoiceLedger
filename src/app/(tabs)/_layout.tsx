@@ -1,3 +1,4 @@
+import { useLanguage } from '../../i18n/preferences';
 import { useLedger } from '../../components/ledger-provider';
 import { router, usePathname } from 'expo-router';
 import { TabList, Tabs, TabSlot, TabTrigger } from 'expo-router/ui';
@@ -7,6 +8,8 @@ import { Icon, type SymbolName } from '../../components/controls';
 import { color } from '../../components/theme';
 
 export default function Navigation() {
+  const { t } = useLanguage();
+
   const { assistant } = useLedger();
   const path = usePathname();
   function tab(href: string, title: string, icon: SymbolName) {
@@ -18,7 +21,7 @@ export default function Navigation() {
         href={href}
         accessibilityRole="tab"
         accessibilityState={{ selected: active }}
-        accessibilityLabel={title}
+        accessibilityLabel={t(title)}
         style={{ flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 60, gap: 3 }}
       >
         <View
@@ -34,7 +37,7 @@ export default function Navigation() {
         <Text
           style={{ fontSize: 12, fontWeight: active ? '700' : '500', color: tint, textAlign: 'center' }}
         >
-          {title}
+          {t(title)}
         </Text>
       </TabTrigger>
     );
@@ -57,7 +60,7 @@ export default function Navigation() {
           {tab('/calendar', 'Calendar', 'calendar-month-outline')}
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Speak or type a command"
+            accessibilityLabel={t('Speak or type a command')}
             onPress={() => {
               assistant.update({ startMic: true });
               router.navigate('/assistant');
@@ -67,7 +70,7 @@ export default function Navigation() {
             <View style={{ backgroundColor: color.dark, borderRadius: 25, padding: 11 }}>
               <Icon name="microphone-outline" size={26} tint={color.lime} />
             </View>
-            <Text style={{ color: color.green, fontSize: 11, fontWeight: '700' }}>Speak</Text>
+            <Text style={{ color: color.green, fontSize: 11, fontWeight: '700' }}>{t('Speak')}</Text>
           </Pressable>
           {tab('/splits', 'Splits', 'call-split')}
           {tab('/people', 'People', 'account-multiple-outline')}

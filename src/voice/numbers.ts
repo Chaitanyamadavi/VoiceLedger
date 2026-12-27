@@ -1,3 +1,4 @@
+import { digits, hasHindiNumber, hindiNumbers } from './hindiNumbers.ts';
 import { checkedPaise, LedgerError, parsePaise } from '../utils/money.ts';
 
 const small =
@@ -57,6 +58,11 @@ function words(tokens: string[]) {
 
 // Normalize one isolated number expression. Bare digits are never parsed as floating point.
 export function amountIn(text: string): number | undefined {
+  text = digits(text)
+    .toLowerCase()
+    .replace(/रुपये|रुपए|रुपया/g, ' rupees ')
+    .replace(/पैसे/g, ' paise ');
+  if (hasHindiNumber(text)) text = hindiNumbers(text);
   if (
     /\b(minus|negative|half|quarter|point|million|billion|dozen|percent|double|triple|hundreds|dollars?|usd|euros?|pounds?|cents?)\b|[%/$€£−]|\.\d+\.|(?:^|\D)\.\d|[-+]\s*\d|\d[a-z]|[a-z]\d/i.test(
       text,
