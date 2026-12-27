@@ -1,4 +1,4 @@
-import type { Balances, Command, Owner, Person, Posting } from '../types/ledger.ts';
+import type { Balances, Bill, Command, Owner, Person, Posting } from '../types/ledger.ts';
 import { checkedPaise, LedgerError } from '../utils/money.ts';
 
 export const SELF = 1;
@@ -87,4 +87,16 @@ export function plan(command: Command, primary: Person, destination?: Person): P
     }
   }
   throw new LedgerError('Select a valid action.');
+}
+
+// Split dues count toward money owed but do not become loans or wallet postings.
+export function outstanding(bills: Bill[], loans: number) {
+  const byName = new Map<string, number>();
+  let total = 0;
+  for (const bill of bills)
+    for (const m of bill.participants) {
+      total = checkedPaise(total + m.due);
+      byName.set(m.name, (byName.get(m.name) ?? 0) + m.due);
+    }
+  return { byName, splitTotal: total, receivable: checkedPaise(total + loans) };
 }

@@ -196,9 +196,9 @@ test('failed installation rolls back schema changes and never downgrades a newer
   assert.equal(sql.prepare('PRAGMA user_version').get().user_version, 0);
   sql.exec('DROP TABLE entries');
   await migrate(db);
-  sql.exec('PRAGMA user_version = 3');
+  sql.exec('PRAGMA user_version = 4');
   await assert.rejects(migrate(db), /Unsupported/);
-  assert.equal(sql.prepare('PRAGMA user_version').get().user_version, 3);
+  assert.equal(sql.prepare('PRAGMA user_version').get().user_version, 4);
 });
 
 test('dashboard fixture keeps personal cash and bank funds separate from entrusted money', async (t) => {
@@ -243,7 +243,7 @@ test('version 1 migration preserves postings, original identities and visibility
     ],
   );
   assert.equal((await db.getFirstAsync('SELECT hidden FROM preferences')).hidden, 1);
-  assert.equal((await db.getFirstAsync('PRAGMA user_version')).user_version, 2);
+  assert.equal((await db.getFirstAsync('PRAGMA user_version')).user_version, 3);
 });
 
 test('failed undo rolls back every change, successful undo restores the prior set balance', async (t) => {

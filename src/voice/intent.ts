@@ -1,3 +1,8 @@
+import { recognize } from './engine.ts';
+import { normalize } from './entities.ts';
+import type { SpendQuery } from '../ledger/spending.ts';
+import { localDay } from '../utils/dates.ts';
+import { allocation } from '../repositories/expenses.ts';
 import type { Account, Command, Snapshot } from '../types/ledger.ts';
 import { cleanName, findOwner, summarize, UNNAMED } from '../ledger/rules.ts';
 import { cardLabels, type Card, type LayoutChange } from '../ledger/dashboard.ts';
@@ -12,16 +17,40 @@ export type Session = {
   split?: { standard: number; extra: number; count: number };
   followUp?: {
     original: string;
-    field: 'account' | 'amount' | 'name' | 'ownership' | 'return' | 'count' | 'scope';
+    field:
+      | 'account'
+      | 'amount'
+      | 'name'
+      | 'ownership'
+      | 'return'
+      | 'count'
+      | 'scope'
+      | 'date'
+      | 'description'
+      | 'direction';
   };
 };
 export type Intent =
   | { type: 'mutation'; command: Command; person?: string }
   | { type: 'undo' }
-  | { type: 'navigate'; path: '/' | '/people' | '/history' | '/settings' | '/split' | '/upi' }
+  | {
+      type: 'navigate';
+      path:
+        | '/'
+        | '/people'
+        | '/history'
+        | '/settings'
+        | '/split'
+        | '/upi'
+        | '/calendar'
+        | '/analytics'
+        | '/splits';
+    }
   | { type: 'balance'; owner: string | null }
   | { type: 'split'; amount: number; count: number }
-  | { type: 'qr'; amount: number; person?: string }
+  | { type: 'qr'; amount: number; person?: string; participant?: number }
+  | { type: 'spending'; query: SpendQuery }
+  | { type: 'owed'; payable: boolean }
   | { type: 'layout'; change: LayoutChange }
   | { type: 'ask'; message: string; followUp?: Session['followUp'] };
 
@@ -79,7 +108,7 @@ function layoutIntent(text: string): Intent | undefined {
       ? 'personal'
       : /\b(total|holdings)\b/.test(text)
         ? 'total'
-        : /\b(breakdown|by person|people card|person wise)\b/.test(text)
+        : /\b(breakdown|by person|people (?:card|section)|person wise)\b/.test(text)
           ? 'people'
           : undefined;
   if (!card || (action === 'show' && !/card|dashboard|section/.test(text))) return;
@@ -134,21 +163,6 @@ function parse(text: string, ctx: Session, data: Snapshot): Intent {
     const person = personName(raw, ctx, data);
     if (raw && !person) return ask('Whose share do you mean? Say “QR for Rahul’s share” with the name.');
     return { type: 'qr', amount: ctx.split.standard, person };
-  }
-  if (/^(?:split|divide)\b/.test(text)) {
-    const parts = text
-      .replace(/,?\s+(?:including|counting) (?:me|myself)$/, '')
-      .split(/\s+(?:among|between|for|by|into)\s+/);
-    if (parts.length > 2 || /excluding|plus|also|and me/.test(text))
-      return ask('Give the total number of people including yourself.');
-    const amount = amountIn(parts[0]);
-    if (amount === undefined) return ask('What is the bill total?', text, 'amount');
-    if (!amount) return ask('The bill total must be greater than zero.');
-    if (!parts[1]) return ask('How many people, including you?', text, 'count');
-    const count = amountIn(parts[1]);
-    if (!count || count % 100 || /rupees?|paise|₹|\./.test(parts[1]))
-      return ask('Say a whole number of people.');
-    return { type: 'split', amount, count: count / 100 };
   }
   if (/^(how much|what(?:'s| is)|show|tell me|check|balance)\b/.test(text)) {
     const raw =
@@ -360,21 +374,18 @@ function parse(text: string, ctx: Session, data: Snapshot): Intent {
   };
 }
 
-export function parseIntent(input: string, session: Session, data: Snapshot): Intent {
-  let text = input
-    .toLowerCase()
-    .trim()
-    .replace(/[’]/g, "'")
-    .replace(/[.?!]+$/, '')
-    .replace(/\s+/g, ' ')
-    .replace(/^(?:please |can you |could you )+/, '')
-    .replace(
-      /^(?:i have|i've) (?:just )?(?=spent|borrowed|received|paid|lent|returned|earned|repaid|transferred)/,
-      'i ',
-    );
+export function parseIntent(
+  input: string,
+  session: Session,
+  data: Snapshot,
+  today = localDay(),
+): Intent {
+  let text = normalize(input);
   const follow = session.followUp;
   if (follow) {
     const { field, original } = follow;
+    if (field === 'date' || field === 'description' || field === 'direction')
+      text = original + ' ' + text;
     if (
       field === 'account' &&
       /^(?:in |my |in my )?(cash|purse|bank(?: account)?|online|wallet|upi)$/.test(text)
@@ -392,7 +403,14 @@ export function parseIntent(input: string, session: Session, data: Snapshot): In
         ? original.replace(/^(split|divide)\b/, '$1 ' + text)
         : original + ' ' + text;
     if (field === 'count' && !/^(?:split|divide)\b/.test(text)) text = original + ' between ' + text;
-    if (field === 'name' && /^[\p{L}' -]+$/u.test(text) && text.split(' ').length <= 3)
+    if (
+      field === 'name' &&
+      /\b(?:borrow|lend|assign|collect|repaid|repay|allocate)\b/.test(original) &&
+      /^[\p{L}' -]+$/u.test(text) &&
+      text.split(' ').length <= 3
+    ) {
+      text = original.replace(/\b(him|her|them)\b/g, '') + ' to ' + text;
+    } else if (field === 'name' && /^[\p{L}' -]+$/u.test(text) && text.split(' ').length <= 3)
       text =
         original.replace(/\b(him|her|them)\b/g, text) +
         (/(?:him|her|them)\b/.test(original) ? '' : ' to ' + text);
@@ -404,7 +422,7 @@ export function parseIntent(input: string, session: Session, data: Snapshot): In
     }
   }
   try {
-    return parse(text, session, data);
+    return recognize(text, session, data, parse, today);
   } catch (e) {
     return ask(e instanceof LedgerError ? e.message : 'Please restate the command.');
   }
@@ -412,6 +430,31 @@ export function parseIntent(input: string, session: Session, data: Snapshot): In
 
 export function describeCommand(c: Command) {
   const value = rupees(c.amount);
+  if (c.settlement)
+    return (
+      'Confirm you verified ' +
+      value +
+      ' received in ' +
+      ('account' in c ? c.account : '') +
+      ' · ' +
+      c.description
+    );
+  if (c.participants) {
+    const { share } = allocation(c.amount, c.participants);
+    return (
+      'Pay ' +
+      value +
+      ' for ' +
+      c.description +
+      ' from ' +
+      ('account' in c ? c.account : '') +
+      '. Your share ' +
+      rupees(share) +
+      ', others owe ' +
+      rupees(c.amount - share)
+    );
+  }
+  if (c.editId) return 'Update ' + c.description + ' · ' + value + ' · ' + c.category;
   if ('owner' in c) {
     const owner = c.owner === null ? 'your' : c.owner + '’s';
     switch (c.kind) {
@@ -451,7 +494,7 @@ export function describeCommand(c: Command) {
           ' ' +
           c.account +
           ' balance' +
-          (c.owner === null && c.note ? ' for ' + c.note : '')
+          (c.owner === null && c.description ? ' for ' + c.description : '')
         );
     }
   }

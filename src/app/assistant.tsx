@@ -1,3 +1,4 @@
+import { Preview } from '../components/preview';
 import { requireOptionalNativeModule } from 'expo';
 import { router, useFocusEffect, usePreventRemove } from 'expo-router';
 import * as Speech from 'expo-speech';
@@ -114,7 +115,9 @@ export default function Assistant() {
           if (reply.path === '/upi') assistant.update({ request: reply.request });
           setPhase('idle');
           release();
-          if (reply.path === '/upi' || reply.path === '/split') router.replace(reply.path);
+          if (reply.participant)
+            router.replace({ pathname: '/upi', params: { participant: String(reply.participant) } });
+          else if (reply.path === '/upi' || reply.path === '/split') router.replace(reply.path);
           else router.navigate(reply.path);
         }
       } catch (error) {
@@ -249,6 +252,9 @@ export default function Assistant() {
         </Text>
         {!!playback && spoken && <Text style={ui.caption}>{playback}</Text>}
         {pending && (
+          <Preview pending={assistant.get().session.pending} change={send} disabled={phase !== 'idle'} />
+        )}
+        {pending && (
           <View style={ui.row}>
             <View style={{ flex: 1 }}>
               <ActionButton
@@ -330,7 +336,9 @@ export default function Assistant() {
         <Heading>Try a command</Heading>
         {[
           'How much money is actually mine?',
-          'I spent 200 rupees in cash',
+          'Deduct 200 for petrol from online',
+          'How much did I spend this week?',
+          'I paid 1200 online for dinner split with Rahul and Maya',
           'Split 1,200 between four people',
           'Move my money to the top',
           'Open history',
@@ -350,7 +358,7 @@ export default function Assistant() {
           disabled={phase !== 'idle'}
           onPress={() => {
             assistant.update({ session: {} });
-            assistant.update({ receiver: undefined });
+
             assistant.update({ request: undefined });
             setDraft('');
             setLast('');

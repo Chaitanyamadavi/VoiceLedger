@@ -1,3 +1,5 @@
+import { ExpenseRow, SpendingSummary, useToday } from '../../components/spending';
+import { spending } from '../../ledger/spending';
 import { router } from 'expo-router';
 import { Pressable, Text, View } from 'react-native';
 import { WalletRow } from '../../components/balances';
@@ -35,7 +37,8 @@ function QuickAction({
 }
 
 export default function Dashboard() {
-  const { layout, people, hidden, toggleVisibility, money } = useLedger();
+  const day = useToday();
+  const { expenses, layout, people, hidden, toggleVisibility, money } = useLedger();
   const { personal, others, total, cash, online } = summarize(people);
   const owners = people.filter((p) => p.id !== SELF && (p.cash || p.online));
 
@@ -50,14 +53,32 @@ export default function Dashboard() {
             VoiceLedger
           </Text>
         </View>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={hidden ? 'Show amounts' : 'Hide amounts'}
-          onPress={toggleVisibility}
-          style={{ padding: 12 }}
-        >
-          <Icon name={hidden ? 'eye-off-outline' : 'eye-outline'} tint={color.ink} size={24} />
-        </Pressable>
+        <View style={{ flexDirection: 'row' }}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="History"
+            style={{ padding: 10 }}
+            onPress={() => router.push('/history')}
+          >
+            <Icon name="history" />
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Settings"
+            style={{ padding: 10 }}
+            onPress={() => router.push('/settings')}
+          >
+            <Icon name="cog-outline" />
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={hidden ? 'Show amounts' : 'Hide amounts'}
+            onPress={toggleVisibility}
+            style={{ padding: 12 }}
+          >
+            <Icon name={hidden ? 'eye-off-outline' : 'eye-outline'} tint={color.ink} size={24} />
+          </Pressable>
+        </View>
       </View>
 
       {layout.order
@@ -123,6 +144,17 @@ export default function Dashboard() {
                   </View>
                 </View>
               </>
+            )}
+            {card === 'personal' && (
+              <View style={ui.card}>
+                <Heading>Spent today</Heading>
+                <SpendingSummary data={spending(expenses, { start: day, end: day })} />
+                <ActionButton
+                  title="Spending analytics"
+                  icon="chart-bar"
+                  onPress={() => router.push('/analytics')}
+                />
+              </View>
             )}
             {card === 'others' && (
               <View style={ui.card}>
@@ -192,6 +224,14 @@ export default function Dashboard() {
             )}
           </View>
         ))}
+      <View style={ui.card}>
+        <Heading>Recent expenses</Heading>
+        {expenses.slice(0, 4).map((e) => (
+          <ExpenseRow key={e.id} entry={e} />
+        ))}
+        {!expenses.length && <Text style={ui.body}>Your personal expenses will appear here.</Text>}
+        <ActionButton title="Full transaction history" onPress={() => router.push('/history')} />
+      </View>
     </Page>
   );
 }

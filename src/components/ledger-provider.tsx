@@ -13,7 +13,6 @@ type AssistantState = {
   speak: boolean;
   startMic: boolean;
   request?: number;
-  receiver?: { id: string; name: string };
 };
 
 function createAssistantSession() {
@@ -26,15 +25,16 @@ function createAssistantSession() {
   };
 }
 
-type State = Snapshot & {
-  execute: (command: Command, expected?: number) => Promise<Snapshot>;
-  undo: (id: number, expected: number) => Promise<Snapshot>;
-  dashboard: (change: LayoutChange) => Promise<Snapshot>;
-  assistant: ReturnType<typeof createAssistantSession>;
-  toggleVisibility: () => void;
-  loadMore: () => void;
-  money: (amount: number) => string;
-};
+type State = Snapshot &
+  Pick<ReturnType<typeof createLedger>, 'configure' | 'backup' | 'restore'> & {
+    execute: (command: Command, expected?: number) => Promise<Snapshot>;
+    undo: (id: number, expected: number) => Promise<Snapshot>;
+    dashboard: (change: LayoutChange) => Promise<Snapshot>;
+    assistant: ReturnType<typeof createAssistantSession>;
+    toggleVisibility: () => void;
+    loadMore: () => void;
+    money: (amount: number) => string;
+  };
 
 const Context = createContext<State | null>(null);
 
@@ -102,6 +102,13 @@ export function LedgerProvider({ children }: { children: ReactNode }) {
       value={{
         ...data,
         assistant,
+        configure: (r) => apply(ledger.configure(r)),
+        backup: ledger.backup,
+        restore: async (json, expected) => {
+          const result = await apply(ledger.restore(json, expected));
+          assistant.update({ session: {}, request: undefined });
+          return result;
+        },
         execute: (command, expected) => apply(ledger.execute(command, expected)),
         undo: (id, expected) => apply(ledger.undo(id, expected)),
         dashboard: (change) => apply(ledger.dashboard(change)),

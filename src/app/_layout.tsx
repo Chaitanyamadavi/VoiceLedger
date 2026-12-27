@@ -49,6 +49,9 @@ export default function Root() {
         >
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
           <Stack.Screen name="assistant" options={{ title: 'Assistant', headerRight: () => null }} />
+          <Stack.Screen name="settings" options={{ title: 'Settings' }} />
+          <Stack.Screen name="history" options={{ title: 'Transactions' }} />
+          <Stack.Screen name="analytics" options={{ title: 'Spending' }} />
           <Stack.Screen name="entry" options={{ title: 'New entry' }} />
           <Stack.Screen name="split" options={{ title: 'Split bill' }} />
           <Stack.Screen name="upi" options={{ title: 'UPI QR' }} />

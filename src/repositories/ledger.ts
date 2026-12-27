@@ -1,3 +1,4 @@
+import { allocation, details, readBills } from './expenses.ts';
 import { changeLayout, defaultLayout, type LayoutChange } from '../ledger/dashboard.ts';
 import type { Database } from '../database/migrations.ts';
 import { cleanName, empty, SELF } from '../ledger/rules.ts';
@@ -24,13 +25,35 @@ export async function resolveOwner(db: Database, value: Owner): Promise<Person> 
 export async function append(db: Database, command: Command, postings: Posting[]) {
   const note = command.note?.trim() ?? '';
   if (note.length > 200) throw new LedgerError('Keep the note under 201 characters.');
+  const { day, description, category } = await details(db, command);
   const entry = await db.runAsync(
-    'INSERT INTO entries(kind, amount, note, created) VALUES (?, ?, ?, ?)',
+    'INSERT INTO entries(kind, amount, note, created, day, description, category) VALUES (?, ?, ?, ?, ?, ?, ?)',
     command.kind,
     command.amount,
     note,
     Date.now(),
+    day,
+    description,
+    category,
   );
+  const id = entry.lastInsertRowId;
+  if (command.settlement !== undefined)
+    await db.runAsync('INSERT INTO receipts VALUES (?,?)', id, command.settlement);
+  if (command.participants) {
+    if (command.kind !== 'expense' || command.owner !== null)
+      throw new LedgerError('Use your own account for a split.');
+    const { share, participants } = allocation(command.amount, command.participants);
+    await db.runAsync('INSERT INTO bills VALUES (?,?)', id, share);
+    for (const p of participants) {
+      const person = await resolveOwner(db, p.name);
+      await db.runAsync(
+        'INSERT INTO participants(bill,person,amount) VALUES(?,?,?)',
+        id,
+        person.id,
+        p.amount,
+      );
+    }
+  }
   for (const [leg, change] of postings.entries()) {
     await db.runAsync(
       'INSERT INTO postings(entry, leg, person, bucket, delta) VALUES (?, ?, ?, ?, ?)',
@@ -44,18 +67,19 @@ export async function append(db: Database, command: Command, postings: Posting[]
 }
 
 const historyQuery = `
-    SELECT e.*, r.created AS undone, p.name, a.bucket, a.delta, q.name AS otherName, b.bucket AS otherBucket
+    SELECT e.*, bill.share, paid.participant settlement, r.created AS undone, p.name, a.bucket, a.delta, q.name AS otherName, b.bucket AS otherBucket
     FROM entries e
     JOIN postings a ON a.entry=e.id AND a.leg=0
     JOIN people p ON p.id=a.person
     LEFT JOIN postings b ON b.entry=e.id AND b.leg=1
     LEFT JOIN people q ON q.id=b.person
+    LEFT JOIN bills bill ON bill.entry=e.id LEFT JOIN receipts paid ON paid.entry=e.id
     LEFT JOIN reversals r ON r.entry=e.id`;
 
-// Entries and reversals are append-only. This version never regresses after undo.
+// Each edit also increments the version. This version never regresses after undo.
 async function revision(db: Database) {
   const result = await db.getFirstAsync<{ version: number }>(
-    'SELECT (SELECT count(*) FROM entries) + (SELECT count(*) FROM reversals) AS version',
+    'SELECT (SELECT count(*) FROM entries) + (SELECT count(*) FROM reversals) + (SELECT count(*) FROM edits) + (SELECT epoch FROM preferences) AS version',
   );
   return result!.version;
 }
@@ -78,10 +102,17 @@ export async function reverseLatest(db: Database, expectedId: number) {
 }
 
 async function preferences(db: Database) {
-  const row = await db.getFirstAsync<{ hidden: number; dashboard: string | null }>(
-    'SELECT * FROM preferences',
-  );
-  return { hidden: !!row?.hidden, layout: row?.dashboard ? JSON.parse(row.dashboard) : defaultLayout() };
+  const row = await db.getFirstAsync<{
+    upi: string | null;
+    payee: string | null;
+    hidden: number;
+    dashboard: string | null;
+  }>('SELECT * FROM preferences');
+  return {
+    receiver: row?.upi && row.payee ? { id: row.upi, name: row.payee } : null,
+    hidden: !!row?.hidden,
+    layout: row?.dashboard ? JSON.parse(row.dashboard) : defaultLayout(),
+  };
 }
 
 export async function editDashboard(db: Database, change: LayoutChange) {
@@ -100,7 +131,17 @@ export async function readSnapshot(db: Database, limit: number): Promise<Snapsho
     (history.length > limit
       ? await db.getFirstAsync<Entry>(historyQuery + ' WHERE r.entry IS NULL ORDER BY e.id DESC LIMIT 1')
       : null);
+  const expenses = await db.getAllAsync<Snapshot['expenses'][number]>(
+    historyQuery.replace('SELECT e.*', 'SELECT COALESCE(bill.share,e.amount) spent,e.*') +
+      " WHERE e.kind='expense' AND a.person=1 AND r.entry IS NULL ORDER BY e.day DESC,e.id DESC",
+  );
+  const rules = await db.getAllAsync<{ keyword: string; category: string }>(
+    'SELECT * FROM category_rules',
+  );
   return {
+    expenses,
+    bills: await readBills(db),
+    mappings: Object.fromEntries(rules.map((r) => [r.keyword, r.category])),
     people,
     history: history.slice(0, limit),
     hasMore: history.length > limit,

@@ -1,14 +1,14 @@
 # VoiceLedger
 
-VoiceLedger is an Android-first personal ledger built with Expo SDK 58, React Native, TypeScript, Expo Router and expo-sqlite. Phase 2 adds an English (India) assistant with Android speech input, typed commands and spoken replies. A new ledger starts with zero cash, zero online funds and no transactions.
+VoiceLedger is an Android-first personal ledger built with Expo SDK 58, React Native, TypeScript, Expo Router and expo-sqlite. Phase 3 adds editable voice previews, personal spending reports, saved shared bills, participant payment requests and local backups. Android speech input, typed commands and spoken replies share one command engine. A new ledger starts with zero cash, zero online funds and no transactions.
 
 ## Install the personal test APK
 
 The standalone `dist/VoiceLedger.apk` runs without Metro, Expo Go, a login or API keys. It includes ARM64 for modern phones and x86-64 for the emulator. The minimum Android API is 24. This is a release-mode build using the Expo template's debug signing key for local testing. Use a private signing key before distributing an app or keeping real records.
 
-1. Copy `dist/VoiceLedger.apk` to your phone over USB.
-2. Open the file in the phone's file manager. If Android asks, allow this source for the install, then turn that permission off again.
-3. Open **VoiceLedger**. Use **Set balance** for existing money, or tap **Speak** to try a command. Start with synthetic amounts.
+1. Keep the installed app and its data. Copy `dist/VoiceLedger.apk` (1.1.0, version code 2) to your phone over USB.
+2. Open the file in the phone's file manager and select **Update** on the existing installation. If Android asks, allow this source for the install, then turn that permission off again.
+3. Open **VoiceLedger**. Check Home and History against the previous installation. Export a backup in Settings. On a new installation, use **Set balance** for existing money.
 
 Alternatively, enable USB debugging, connect the phone, accept the computer's fingerprint on the phone, then run the following in Bash. Replace the example serial with the one shown by ADB.
 
@@ -62,11 +62,14 @@ Use `SERIAL=emulator-5584` with the same install and launch commands above. Chec
 - **Home** shows total holdings, personal funds, funds held for others and each owner’s share. Each total has a cash and online breakdown. Use the eye button to mask saved amounts.
 - **Set balance** replaces one owner’s amount in one account. Start here for money already on hand. Enter zero to clear a balance. Repeating the same balance creates no transaction.
 - **Add money** records new funds. **Expense** spends funds from the selected owner and account. **Transfer** changes the account while preserving the owner. **Assign ownership** changes the owner while preserving the account.
-- **People** shows amounts held for each person and debts in both directions. Create people inline. Names match after case and whitespace normalization. Use distinct labels for people with the same name. Blank names share the **somebody else** balance.
+- **People** shows amounts held for each person and debts in both directions. Owed to you includes outstanding split shares, which are settled on Splits. Create people inline. Names match after case and whitespace normalization. Use distinct labels for people with the same name. Blank names share the **somebody else** balance.
 - **History** lists the latest entries first, including dates, notes and account changes. Load older entries in groups of 40. Undo the latest active entry with confirmation. Reversed entries remain visible with a timestamp.
 - **Settings** saves amount visibility, dashboard order and card visibility. Personal cash and online balances stay on Home. Masking leaves names, notes and input fields visible.
-- **Split bill** calculates equal shares. It distributes residual paise one at a time and leaves balances unchanged.
-- **UPI QR** creates a local payment request using a UPI ID, payee name and amount. You can opt to reuse the receiving details in memory for this session. The app cannot verify the recipient or track payment status. Check the recipient and amount in the payment app. Confirm receipt independently before recording income.
+- **Calendar** marks spending days. Switch month or year, tap Today or select a day. Expense rows show the occurrence date and local time of entry. Tap a row to edit. A financial edit replaces the original posting atomically. Split amounts and accounts are fixed. A later balance adjustment also prevents changing covered amounts or accounts. Edits keep the original creation timestamp and an internal log. Undo reverses a transaction as a whole.
+- **Spending analytics** on Home or Calendar groups all active personal expenses across history pages. Weeks start on Monday and custom dates include both endpoints. The daily chart shows days with spending. Only the payer’s share of a split contributes. Entrusted money, debt payments, transfers, balance adjustments and reversed entries are excluded.
+- **Split bill** calculates equal shares with residual paise allocated to the payer first and then to participants in order. **Record and track payments** deducts the full bill once. Only record bills you paid that are not already in your ledger. Enter distinct names to look people up by voice. Empty names become numbered guests.
+- **Splits** keeps each share separate from loans. Configure your receiving UPI ID and name in Settings or on first use. Tap **Generate QR** beside a participant, then share an image or the encoded UPI link via Android. Check the displayed recipient and amount. QR generation and sharing leave balances unchanged. After independently verifying receipt, use **Mark received** for a full or partial payment and select cash or online. This credits the selected account once. Avoid entering the same payment again as income.
+- **Local backup** in Settings exports an unencrypted JSON file with entries, people, split records, preferences and saved receiving details. Choose a private local subfolder using the Android system picker. Keep backups away from shared devices, synced folders and Git. To recover, export the current ledger first, select a trusted VoiceLedger JSON file, then confirm replacement. Restore checks the backup and replaces all ledger tables atomically. A checksum catches accidental damage, but cannot authenticate files. This format requires VoiceLedger schema 3.
 - **Speak** opens the assistant from any tab. Forms have a microphone in the header. Use the speaker button to mute replies or **Clear conversation** to forget session details.
 
 ### Talking to VoiceLedger
@@ -86,7 +89,14 @@ Tap the microphone for each utterance or type in the same screen. Live partial r
 | “Undo my last transaction” | Previews the latest active entry for reversal |
 | “Open history”, “Move my money to the top”, “Hide the people card” | Navigates or adjusts the Home layout |
 
-The parser supports common English expressions, Indian grouping, lakh, crore and paise. Give one command at a time. If recognition mishears a name or amount, cancel and type the correction. The assistant uses a limited local grammar. Use the manual forms for unsupported instructions.
+The local parser handles English, common romanized Hinglish, Indian grouping, lakh, crore and paise. Give one action at a time. Check the entire preview. Say “Actually, make it 250”, “use cash”, “date to yesterday”, “description to lunch”, “category to Commute” or tap a field to correct it. Confirm only after the updated preview is right. Category corrections remember a mapping for the normalized description. Manual forms also offer a remember option.
+
+- “Deduct 200 for petrol from online” and “Paid 200 for fuel using my bank account” both propose Petrol under Transport. If no purpose is provided the editable label defaults to Expense. Unrecognized descriptions default to Other.
+- “I paid 1200 for dinner. Split it between four people including me” prompts for the account. Edit **Names** with three comma-separated names before confirming, or say “names to Rahul and Maya and Tina”. Each owes ₹300. “Generate Rahul’s payment QR” selects his outstanding share. If multiple bills match, choose one on Splits. “Rahul returned his share online” still requires confirmation.
+- “How much did I spend on petrol this month?”, “Show yesterday’s expenses” and “What did I spend the most money on this week?” give text and optional spoken answers. Lists preview up to eight items. See Calendar for the full day.
+- “Categorize last expense as Travel” or “Change description of last expense to Bus fare” edits the latest active personal expense after confirmation. Without a date, new entries use the device’s local day. A month and day without a year refer to the most recent occurrence. Use a named month or YYYY-MM-DD for ambiguous dates.
+
+The parser can ask for clarification or miss unusual expressions. Use the manual forms for unsupported requests.
 
 Android chooses the speech provider. On Android 13+ the app prefers the dedicated on-device recognizer when available. Otherwise it asks before each use of a provider that may transmit audio over the internet. If the model is missing, tap **Download English (India) over internet** to request the language pack on Android 13+, or install it through Android settings. You can also try offline English (US) or explicitly allow the default Android provider for one utterance in English (India) or English (US). On the Android 13 Google APIs emulator, use Settings → System → Languages and input → On-screen keyboard → Google Voice Typing → Add a language to install an available pack. Model availability depends on the provider. Missing services, denied microphone permission or language errors leave typing available. Android text-to-speech can also depend on a network voice. Select an offline voice or mute replies for private use. VoiceLedger does not save recordings or transcripts.
 
@@ -106,12 +116,12 @@ Use a loan or repayment operation once for each movement. Recording a separate i
 
 | Location | Responsibility |
 | --- | --- |
-| `src/app/` | Root stack, four tab screens, assistant, entry forms, split calculator and UPI QR |
+| `src/app/` | Root stack, tabs, assistant, entry forms, Calendar, analytics, shared bills and UPI QR |
 | `src/components/` | Ledger provider, shared forms, balance rows, controls and theme |
 | `src/types/ledger.ts` | Command union, account and owner types, postings and read models |
 | `src/database/migrations.ts` | Versioned SQLite schema, foreign keys, WAL and balances view |
-| `src/ledger/rules.ts` | Ownership rules, posting plans, validation and totals |
-| `src/repositories/ledger.ts` | Parameterized owner, entry, posting, preference and history queries |
+| `src/ledger/` | Ownership rules, posting plans, validation, categorization and spending totals |
+| `src/repositories/` | Parameterized owner, entry, posting, preference, history, participant and backup queries |
 | `src/services/ledger.ts` | Serialized database access, transaction boundaries and validated snapshots |
 | `src/utils/` | INR parsing and display, history descriptions, equal splits and QR encoding |
 | `src/voice/` | Native recognition lifecycle, number parsing, intent extraction and conversational context |
@@ -123,7 +133,7 @@ Amounts enter the service as safe integer paise. Input is parsed from decimal te
 
 The root SQLite provider migrates the database before rendering. A single ledger service queues reads and writes on that connection to prevent unrelated statements joining an active transaction. Owner creation, all postings, balance validation and the resulting snapshot share one transaction. An overdraft, overpayment, unsafe aggregate or failed SQL statement rolls back the operation. The UI receives changes only after commit.
 
-The assistant maps a parsed intent to the same typed `Command` used by manual forms. Each preview includes a ledger revision. The service checks that revision inside the SQLite transaction before applying a confirmation. Competing or repeated confirmations fail after the first save. Schema version 2 adds dashboard preferences and a reversal journal. The balances view skips every posting of reversed entries. Undo affects only the latest active entry. The parser has no access to SQL.
+The assistant maps a parsed intent to the same typed `Command` used by manual forms. Each preview includes a ledger revision. The service checks that revision inside the SQLite transaction before applying a confirmation. Competing or repeated confirmations fail after the first save. Schema version 2 added dashboard preferences and a reversal journal. Version 3 derives existing occurrence dates from local creation timestamps and preserves old notes as descriptions. It adds categories, saved mappings, split participants, receipts and edit records. The balances view skips every posting of reversed entries. Undo affects only the latest active entry. The parser works from a snapshot and emits typed intents. The conversation layer handles follow-ups, corrections and confirmation before sending commands to the service. A future recognizer can supply the same intent interface.
 
 ### Storage and privacy
 
@@ -133,11 +143,12 @@ The app uses `voiceledger.db` in Expo SQLite's app storage. There is no account,
 
 ```sh
 npm test
+npm run evaluate
 npx @expo/agent-cli typecheck
 npx @expo/agent-cli lint
 npx @expo/agent-cli doctor
 npx @expo/agent-cli install --check
-npx @expo/agent-cli export --platform android --max-workers 1 --output-dir .expo/review-phase2
+npx @expo/agent-cli export --platform android --max-workers 1 --output-dir .expo/phase3bundle
 npx @expo/agent-cli smoke --android
 npm audit
 ```
@@ -146,8 +157,12 @@ The tests exercise the production rules, SQL, service and migrations using Node'
 
 For device review, start with a fresh test ledger. Set a cash balance, transfer part online, assign part of that online balance to a new owner and confirm the total stays constant. Try an overdraft, verify history stays unchanged, then close and reopen the app. Check amount masking, keyboard access, large text and TalkBack. Scan a test QR to verify its details without sending money.
 
+### Command evaluation
+
+Run `npm run evaluate` for both JSON datasets, or `npm run evaluate -- golden` for development only. Fixtures use synthetic data, 26 December 2026 as today, Rahul as the last person, ₹1,000 remaining online, a ₹300 outstanding share and an optional ₹200 Petrol preview. Each row lists text, intent, integer paise, method, description, date (range start for queries), person, count, search term, clarification field, category, context and highest-spend flag. Null and absent fields are unscored. Complete accuracy requires every labeled field, plus the expected ownership for mutations. Clarification cases require a question and the specified field where labeled. The held-out suite is separate from the development examples. Both evaluate transcript interpretation, independent of microphone accuracy.
+
 ## Roadmap
 
 - Additional languages, speech model setup guidance and more conversational variations.
-- Custom shares, group bill tracking and settlements.
-- User-controlled backup and restore, plus review of device storage protections before wider release.
+- Custom shares and more extensive participant management.
+- Encrypted backups, stronger storage protections and private release signing before wider distribution.

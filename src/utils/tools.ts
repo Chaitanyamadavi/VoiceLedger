@@ -12,7 +12,7 @@ export function splitBill(amount: string, input: string) {
   return { standard: (total - extra) / count, extra, count };
 }
 
-export function paymentRequest(address: string, name: string, input: string) {
+export function paymentRequest(address: string, name: string, input: string, description = '') {
   const id = address.trim();
   const payee = name.trim();
   if (!/^[a-zA-Z0-9._-]+@[a-zA-Z0-9.-]+$/.test(id) || id.length > 100) {
@@ -22,7 +22,9 @@ export function paymentRequest(address: string, name: string, input: string) {
   const amount = parsePaise(input);
   if (!amount) throw new LedgerError('Enter an amount greater than zero.');
   const value = decimalInput(amount);
-  const uri = `upi://pay?pa=${encodeURIComponent(id)}&pn=${encodeURIComponent(payee)}&am=${value}&cu=INR`;
+  const uri =
+    `upi://pay?pa=${encodeURIComponent(id)}&pn=${encodeURIComponent(payee)}&am=${value}&cu=INR` +
+    (description ? '&tn=' + encodeURIComponent(Array.from(description).slice(0, 50).join('')) : '');
   return { id, payee, amount, uri };
 }
 

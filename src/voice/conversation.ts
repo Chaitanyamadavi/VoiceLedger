@@ -1,5 +1,8 @@
+import { correct } from './corrections.ts';
+import { spending } from '../ledger/spending.ts';
+import { localDay } from '../utils/dates.ts';
 import { cardLabels, type LayoutChange } from '../ledger/dashboard.ts';
-import { findOwner, summarize } from '../ledger/rules.ts';
+import { findOwner, summarize, outstanding } from '../ledger/rules.ts';
 import type { Command, Person, Snapshot } from '../types/ledger.ts';
 import { decimalInput, LedgerError, rupees } from '../utils/money.ts';
 import { splitBill } from '../utils/tools.ts';
@@ -16,7 +19,13 @@ type LedgerPort = {
   dashboard: (change: LayoutChange) => Promise<Snapshot>;
 };
 type Destination = Extract<Intent, { type: 'navigate' }>['path'];
-export type Reply = { message: string; session: Conversation; path?: Destination; request?: number };
+export type Reply = {
+  message: string;
+  session: Conversation;
+  path?: Destination;
+  request?: number;
+  participant?: number;
+};
 
 function balance(p: Person) {
   return (
@@ -36,6 +45,7 @@ export async function respond(
   context: Conversation,
   data: Snapshot,
   ledger: LedgerPort,
+  today = localDay(),
 ): Promise<Reply> {
   const text = input
     .trim()
@@ -53,8 +63,31 @@ export async function respond(
     };
   if (pending) {
     if (!/^(confirm|yes|yes please|yes confirm|save|save it|go ahead)$/.test(text)) {
+      if (pending.kind === 'save') {
+        try {
+          const command = correct(input, pending.command, data, today);
+          if (command) {
+            const description = describeCommand(command);
+            const person =
+              'person' in command
+                ? command.person
+                : command.kind === 'assign'
+                  ? (command.to ?? undefined)
+                  : (command.owner ?? pending.person);
+            return {
+              message: 'Updated. ' + description + ' · ' + command.day + '? Confirm or cancel.',
+              session: { ...session, pending: { ...pending, command, description, person } },
+            };
+          }
+        } catch (e) {
+          return {
+            message: e instanceof LedgerError ? e.message : 'Check this correction.',
+            session: context,
+          };
+        }
+      }
       return {
-        message: 'Please confirm or cancel first. ' + pending.description + '?',
+        message: 'Change one field, confirm or cancel. ' + pending.description + '?',
         session: context,
       };
     }
@@ -105,19 +138,69 @@ export async function respond(
     else if (c.kind === 'set' || c.kind === 'income') remaining = c.amount;
     else if (c.kind === 'expense') remaining = personal[c.account];
     return {
-      message,
+      message: c.participants ? 'Saved. Open Splits to request each share. ' + message : message,
       session: {
         account,
         person: person ?? session.person,
         remaining,
         revision: result.revision,
-        split: session.split,
+        split: c.participants ? undefined : session.split,
       },
     };
   }
-  const intent = parseIntent(input, session, data);
+  const intent = parseIntent(input, session, data, today);
   const next = { ...session, followUp: undefined };
   switch (intent.type) {
+    case 'spending': {
+      const q = intent.query;
+      const result = spending(data.expenses, q);
+      const biggest = result.byCategory[0];
+      const total =
+        rupees(result.total) + ' · cash ' + rupees(result.cash) + ', online ' + rupees(result.online);
+      const summary =
+        (q.term ? q.term + ' · ' : '') +
+        (q.start === '1000-01-01'
+          ? 'All dates'
+          : q.start === q.end
+            ? q.start
+            : q.start + ' to ' + q.end) +
+        ' · ' +
+        total;
+      const list = result.items
+        .slice(0, 8)
+        .map((e) => e.description + ' ' + rupees(e.spent))
+        .join(', ');
+      return {
+        message:
+          (q.top && biggest
+            ? 'Most spent on ' + biggest.name + ', ' + rupees(biggest.total) + '. '
+            : '') +
+          summary +
+          (q.list && list
+            ? '. ' +
+              list +
+              (result.items.length > 8 ? ' and ' + (result.items.length - 8) + ' more.' : '')
+            : ''),
+        session: next,
+      };
+    }
+    case 'owed': {
+      const due = outstanding(data.bills, summarize(data.people).others.receivable);
+      const rows = data.people
+        .filter((p) => p.id !== 1)
+        .map((p) => {
+          const loans = intent.payable ? p.payable : p.receivable;
+          const splits = intent.payable ? 0 : (due.byName.get(p.name) ?? 0);
+          return loans || splits ? p.name + ' ' + rupees(loans + splits) : '';
+        })
+        .filter(Boolean);
+      return {
+        message: rows.length
+          ? (intent.payable ? 'You owe ' : 'Owed to you · ') + rows.join(', ')
+          : 'No outstanding payments.',
+        session: next,
+      };
+    }
     case 'ask':
       return { message: intent.message, session: { ...session, followUp: intent.followUp } };
     case 'balance': {
@@ -161,11 +244,16 @@ export async function respond(
         session: { ...next, person: intent.person ?? next.person },
         path: '/upi',
         request: intent.amount,
+        participant: intent.participant,
       };
     case 'mutation': {
       const description = describeCommand(intent.command);
       return {
-        message: description + '? Please confirm or cancel.',
+        message:
+          description +
+          ' · ' +
+          (intent.command.day === today ? 'today' : intent.command.day) +
+          '? Please confirm or cancel.',
         session: {
           ...next,
           pending: {

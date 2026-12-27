@@ -1,13 +1,15 @@
+import { router } from 'expo-router';
 import { Text, View } from 'react-native';
 import { Debts, WalletRow } from '../../components/balances';
 import { ActionButton, Heading, openForm, Page } from '../../components/controls';
 import { useLedger } from '../../components/ledger-provider';
 import { ui } from '../../components/theme';
-import { SELF, summarize } from '../../ledger/rules';
+import { SELF, summarize, outstanding } from '../../ledger/rules';
 
 export default function People() {
-  const { people } = useLedger();
+  const { people, bills, money } = useLedger();
   const { others } = summarize(people);
+  const due = outstanding(bills, others.receivable);
   return (
     <Page>
       <Text accessibilityRole="header" style={ui.title}>
@@ -15,10 +17,18 @@ export default function People() {
       </Text>
       <View style={ui.card}>
         <Heading>Outstanding debts</Heading>
-        <Debts balances={others} />
+        <Debts balances={{ ...others, receivable: due.receivable }} />
+        {!!due.splitTotal && (
+          <>
+            <Text style={ui.body}>
+              Loans {money(others.receivable)} · Split shares {money(due.splitTotal)}
+            </Text>
+            <ActionButton title="Collect split payments" onPress={() => router.navigate('/splits')} />
+          </>
+        )}
         <Text style={ui.caption}>Debts are tracked separately from the money you hold.</Text>
         <ActionButton
-          title="Record or settle a debt"
+          title="Record or settle a loan"
           icon="hand-coin-outline"
           primary
           onPress={() => openForm('lend')}
@@ -44,7 +54,12 @@ export default function People() {
           <View key={p.id} style={ui.card}>
             <WalletRow title={p.name} balances={p} />
             <View style={ui.divider} />
-            <Debts balances={p} />
+            <Debts balances={{ ...p, receivable: p.receivable + (due.byName.get(p.name) ?? 0) }} />
+            {!!due.byName.get(p.name) && (
+              <Text style={ui.caption}>
+                Includes {money(due.byName.get(p.name) ?? 0)} from shared bills
+              </Text>
+            )}
           </View>
         ))}
     </Page>

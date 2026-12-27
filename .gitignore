@@ -43,7 +43,8 @@ yarn-error.*
 .agents/skills/expo-sqlite
 # @generated expo skills end
 
-# Local ledger and SQLite journals
+# Local ledger, exported backups and SQLite journals
+VoiceLedger-*.json
 *.db
 *.db-*
 *.sqlite

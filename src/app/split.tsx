@@ -1,23 +1,83 @@
+import { router } from 'expo-router';
+import { Alert, Keyboard, Text, View } from 'react-native';
+import type { Account } from '../types/ledger';
+import { Choices, ActionButton, Heading } from '../components/controls';
+import { accounts } from '../utils/entries';
+import { parsePaise, LedgerError, rupees } from '../utils/money';
+import { allocation } from '../repositories/expenses';
+import { localDay } from '../utils/dates';
 import { useState } from 'react';
-import { Keyboard, Text, View } from 'react-native';
-import { ActionButton, Heading } from '../components/controls';
 import { ErrorText, Field, Form } from '../components/form';
 import { ui } from '../components/theme';
-import { LedgerError, rupees } from '../utils/money';
 import { splitBill } from '../utils/tools';
 import { useLedger } from '../components/ledger-provider';
 
 export default function Split() {
-  const { assistant } = useLedger();
+  const { assistant, execute, revision } = useLedger();
   const [amount, setAmount] = useState('');
   const [count, setCount] = useState('2');
   const [result, setResult] = useState<ReturnType<typeof splitBill>>();
   const [error, setError] = useState('');
 
+  const [names, set] = useState<string[]>([]);
+  const [description, describe] = useState('');
+  const [day, date] = useState(localDay);
+  const [account, select] = useState<Account>('online');
+  const [busy, lock] = useState(false);
+  function record() {
+    try {
+      const total = parsePaise(amount);
+      const { participants, share } = allocation(total, names);
+      Alert.alert(
+        'Record full bill?',
+        'Debit ' +
+          rupees(total) +
+          ' from personal ' +
+          account +
+          '. Your share is ' +
+          rupees(share) +
+          '. Others owe ' +
+          rupees(total - share) +
+          '.',
+        [
+          { text: 'Cancel', style: 'cancel' },
+          {
+            text: 'Record',
+            onPress: async () => {
+              lock(true);
+              try {
+                await execute(
+                  {
+                    kind: 'expense',
+                    owner: null,
+                    day,
+                    amount: total,
+                    account,
+                    participants: participants.map((p) => p.name),
+                    description: description.trim() || 'Shared bill',
+                  },
+                  revision,
+                );
+                assistant.update({ session: {} });
+                router.replace('/splits');
+              } catch (e) {
+                lock(false);
+                Alert.alert(e instanceof LedgerError ? e.message : 'Could not save bill.');
+              }
+            },
+          },
+        ],
+      );
+    } catch (e) {
+      Alert.alert(e instanceof LedgerError ? e.message : 'Check the shares.');
+    }
+  }
   function calculate() {
     Keyboard.dismiss();
     try {
       const split = splitBill(amount, count);
+      if (split.count > 100) throw new LedgerError('Up to 100 people per bill.');
+      set(Array.from({ length: split.count - 1 }, (_, i) => names[i] ?? ''));
       setResult(split);
       assistant.update({ session: { person: assistant.get().session.person, split } });
       setError('');
@@ -29,7 +89,8 @@ export default function Split() {
   return (
     <Form>
       <Text style={ui.body}>
-        Divide a bill equally, including yourself. This calculator does not change your ledger.
+        Divide a bill equally, including yourself. Calculate first. Record only if you paid the full bill
+        and haven’t already entered it.
       </Text>
       <Field
         label="Bill total (₹)"
@@ -70,7 +131,37 @@ export default function Split() {
           )}
         </View>
       )}
-      <Text style={ui.caption}>Custom shares and group settlements are coming later.</Text>
+      {result && (
+        <>
+          <Heading>Record a bill you paid</Heading>
+          <Text style={ui.body}>Your share · {rupees(result.standard + (result.extra ? 1 : 0))}</Text>
+          <Field
+            label="Bill description"
+            hint="Dinner"
+            value={description}
+            set={describe}
+            maxLength={200}
+          />
+          <Field label="Date · YYYY-MM-DD" value={day} set={date} />
+          <Text style={ui.label}>Paid from</Text>
+          <Choices items={accounts} selected={account} onChange={select} />
+          {names.map((value, i) => (
+            <Field
+              key={i}
+              label={
+                'Participant ' +
+                (i + 1) +
+                ' · ' +
+                rupees(result.standard + (i + 1 < result.extra ? 1 : 0))
+              }
+              hint={'Guest ' + (i + 1)}
+              value={value}
+              set={(v) => set(names.map((n, j) => (i === j ? v : n)))}
+            />
+          ))}
+          <ActionButton primary disabled={busy} title="Record and track payments" onPress={record} />
+        </>
+      )}
     </Form>
   );
 }

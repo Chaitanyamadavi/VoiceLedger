@@ -1,6 +1,9 @@
+import { editExpense, receipt, setReceiver } from '../repositories/expenses.ts';
+import { exportData, importData } from '../repositories/backup.ts';
+import type { Receiver, Command, Snapshot } from '../types/ledger.ts';
 import type { LayoutChange } from '../ledger/dashboard.ts';
 import type { Database } from '../database/migrations.ts';
-import { plan, summarize } from '../ledger/rules.ts';
+import { plan, summarize, outstanding } from '../ledger/rules.ts';
 import {
   editDashboard,
   requireRevision,
@@ -10,7 +13,6 @@ import {
   resolveOwner,
   setHidden,
 } from '../repositories/ledger.ts';
-import type { Command, Snapshot } from '../types/ledger.ts';
 import { LedgerError } from '../utils/money.ts';
 
 const PAGE = 40;
@@ -31,7 +33,8 @@ export function createLedger(db: Database) {
         if (snapshot.people.some((p) => p.cash < 0 || p.online < 0)) {
           throw new LedgerError('Insufficient funds in your selected account.');
         }
-        summarize(snapshot.people);
+        const { others } = summarize(snapshot.people);
+        outstanding(snapshot.bills, others.receivable);
       });
       return snapshot!;
     });
@@ -43,6 +46,20 @@ export function createLedger(db: Database) {
   }
 
   return {
+    configure: (receiver: Receiver | null) => run(() => setReceiver(db, receiver)),
+    backup: () => {
+      const task = queue.then(() => exportData(db));
+      queue = task.then(
+        () => undefined,
+        () => undefined,
+      );
+      return task;
+    },
+    restore: (json: string, expected: number) =>
+      run(async () => {
+        await requireRevision(db, expected);
+        await importData(db, json, expected);
+      }),
     load: () => run(),
     loadMore: () =>
       run(async () => {
@@ -58,6 +75,12 @@ export function createLedger(db: Database) {
     execute: (command: Command, expected?: number) =>
       run(async () => {
         if (expected !== undefined) await requireRevision(db, expected);
+        if (command.editId !== undefined) {
+          if (command.settlement !== undefined || command.participants)
+            throw new LedgerError('Edit one expense at a time.');
+          return editExpense(db, command);
+        }
+        if (command.settlement !== undefined) command = await receipt(db, command);
         const primary = await resolveOwner(db, 'owner' in command ? command.owner : command.person);
         const other = command.kind === 'assign' ? await resolveOwner(db, command.to) : undefined;
         const postings = plan(command, primary, other);

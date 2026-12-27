@@ -7,7 +7,17 @@ export type Person = Balances & { id: number; name: string };
 // null selects the personal wallet. An empty name means an unnamed third party.
 export type Owner = string | null;
 export type DebtKind = 'lend' | 'borrow' | 'collect' | 'repay' | 'receivable' | 'payable';
-export type Command = { amount: number; note?: string } & (
+export type Command = {
+  amount: number;
+  note?: string;
+  day?: string;
+  description?: string;
+  category?: string;
+  remember?: boolean;
+  participants?: string[];
+  settlement?: number;
+  editId?: number;
+} & (
   | { kind: 'income' | 'expense' | 'set' | 'transfer'; account: Account; owner: Owner }
   | { kind: 'assign'; account: Account; owner: Owner; to: Owner }
   | { kind: 'lend' | 'borrow' | 'collect' | 'repay'; account: Account; person: string }
@@ -20,6 +30,11 @@ export type Entry = {
   kind: Kind;
   amount: number;
   note: string;
+  day: string;
+  description: string;
+  category: string;
+  share: number | null;
+  settlement: number | null;
   created: number;
   undone: number | null;
   name: string;
@@ -34,7 +49,24 @@ export type Snapshot = {
   latest: Entry | null;
   layout: Layout;
   people: Person[];
+  expenses: Expense[];
+  bills: Bill[];
+  mappings: Record<string, string>;
+  receiver: Receiver | null;
   history: Entry[];
   hasMore: boolean;
   hidden: boolean;
 };
+
+export type Expense = Entry & { bucket: Account; spent: number };
+export type Participant = { id: number; name: string; amount: number; due: number };
+export type Bill = {
+  id: number;
+  description: string;
+  day: string;
+  amount: number;
+  share: number;
+  account: Account;
+  participants: Participant[];
+};
+export type Receiver = { id: string; name: string };

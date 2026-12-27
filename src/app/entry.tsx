@@ -1,3 +1,6 @@
+import { categoryFor, categories } from '../ledger/spending';
+import { localDay } from '../utils/dates';
+import { decimalInput, LedgerError, parsePaise } from '../utils/money';
 import { router, useLocalSearchParams, usePreventRemove } from 'expo-router';
 import { Stack } from 'expo-router/stack';
 import { useRef, useState } from 'react';
@@ -9,12 +12,19 @@ import { ui } from '../components/theme';
 import { findOwner } from '../ledger/rules';
 import type { Account, Command, DebtKind, Kind, Owner } from '../types/ledger';
 import { accounts, guidance, titles } from '../utils/entries';
-import { LedgerError, parsePaise } from '../utils/money';
 
 const debtKinds: DebtKind[] = ['lend', 'borrow', 'collect', 'repay', 'receivable', 'payable'];
 
 export default function EntryForm() {
-  const params = useLocalSearchParams<{ kind?: string }>();
+  const params = useLocalSearchParams<{ kind?: string; editId?: string; day?: string }>();
+  const { execute, people, money, expenses, mappings, revision, hidden } = useLedger();
+  const [expected] = useState(revision);
+  const [edit] = useState(() => expenses.find((e) => e.id === Number(params.editId)));
+  const [day, date] = useState(edit?.day ?? params.day ?? localDay());
+  const [description, describe] = useState(edit?.description ?? '');
+  const [category, categorize] = useState(edit?.category ?? '');
+  const [remember, rememberChoice] = useState(false);
+  const automatic = categoryFor(description || 'Expense', mappings);
   const initial =
     typeof params.kind === 'string' && Object.prototype.hasOwnProperty.call(titles, params.kind)
       ? (params.kind as Kind)
@@ -22,14 +32,19 @@ export default function EntryForm() {
   const [kind, setKind] = useState(initial);
   const [owner, setOwner] = useState<Owner>(null);
   const [other, setOther] = useState<Owner>('');
-  const [account, setAccount] = useState<Account>('cash');
-  const [input, setInput] = useState('');
-  const [note, setNote] = useState('');
+  const [account, setAccount] = useState<Account>(edit?.bucket ?? 'cash');
+  const [input, setInput] = useState(edit ? decimalInput(edit.amount) : '');
+  const [note, setNote] = useState(edit?.note ?? '');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const allowLeaving = usePreventRemove(saving);
   const lock = useRef(false);
-  const { execute, people, money } = useLedger();
+  if (params.editId && (!edit || hidden || kind !== 'expense'))
+    return (
+      <Form>
+        <Text style={ui.body}>Show amounts and select an active expense.</Text>
+      </Form>
+    );
   const debt = debtKinds.some((item) => item === kind);
   const noMovement = kind === 'receivable' || kind === 'payable';
   const selected = findOwner(people, owner);
@@ -43,7 +58,19 @@ export default function EntryForm() {
     Keyboard.dismiss();
     try {
       const amount = parsePaise(input);
-      const base = { amount, note };
+      const base = {
+        amount,
+        note,
+        day,
+        ...(kind === 'expense'
+          ? {
+              description: description.trim() || note.trim() || 'Expense',
+              category: category.trim() || undefined,
+              remember,
+              editId: edit?.id,
+            }
+          : {}),
+      };
       let command: Command;
       switch (kind) {
         case 'assign':
@@ -62,7 +89,7 @@ export default function EntryForm() {
         default:
           command = { ...base, kind, owner, account };
       }
-      await execute(command);
+      await execute(command, expected);
     } catch (reason) {
       setError(
         reason instanceof LedgerError ? reason.message : 'Could not save this entry. Please try again.',
@@ -79,7 +106,12 @@ export default function EntryForm() {
 
   return (
     <Form>
-      <Stack.Screen options={{ title: debt ? 'Debts' : titles[kind], gestureEnabled: !saving }} />
+      <Stack.Screen
+        options={{
+          title: edit ? 'Edit expense' : debt ? 'Debts' : titles[kind],
+          gestureEnabled: !saving,
+        }}
+      />
       {debt && (
         <Choices
           items={debtKinds.map((value) => ({ value, title: titles[value] }))}
@@ -98,7 +130,7 @@ export default function EntryForm() {
         set={setInput}
         hint="0.00"
       />
-      {!debt && (
+      {!debt && !edit && (
         <OwnerField
           label={kind === 'assign' ? 'Current owner' : 'Owner'}
           value={owner}
@@ -131,6 +163,49 @@ export default function EntryForm() {
           </Text>
         </View>
       )}
+      <Field label="Date · YYYY-MM-DD" value={day} set={date} maxLength={10} />
+      {kind === 'expense' && (
+        <>
+          {!!edit?.share && (
+            <Text style={ui.body}>
+              This is a shared bill. Only its details and date can change. Your share is{' '}
+              {money(edit.share)}.
+            </Text>
+          )}
+          <Field
+            label="Description"
+            value={description}
+            set={(v) => {
+              describe(v);
+              categorize('');
+              rememberChoice(false);
+            }}
+            maxLength={200}
+            hint="What did you buy?"
+          />
+          <Field
+            label="Category · type your own or choose"
+            value={category}
+            set={categorize}
+            hint={automatic}
+          />
+          <Choices
+            items={categories.map((value) => ({ value, title: value }))}
+            selected={category || automatic}
+            onChange={categorize}
+          />
+          {!!description.trim() && (
+            <ActionButton
+              title={
+                remember
+                  ? '✓ Remember category for this description'
+                  : 'Remember category for this description'
+              }
+              onPress={() => rememberChoice(!remember)}
+            />
+          )}
+        </>
+      )}
       <Field
         label="Note (optional)"
         value={note}
@@ -144,11 +219,13 @@ export default function EntryForm() {
         title={
           saving
             ? 'Saving…'
-            : debt
-              ? 'Save debt entry'
-              : kind === 'expense'
-                ? 'Record expense'
-                : titles[kind]
+            : edit
+              ? 'Save changes'
+              : debt
+                ? 'Save debt entry'
+                : kind === 'expense'
+                  ? 'Record expense'
+                  : titles[kind]
         }
         icon="check"
         disabled={saving}

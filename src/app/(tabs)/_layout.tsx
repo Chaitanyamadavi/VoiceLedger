@@ -54,7 +54,7 @@ export default function Navigation() {
           }}
         >
           {tab('/', 'Home', 'home-variant-outline')}
-          {tab('/history', 'History', 'history')}
+          {tab('/calendar', 'Calendar', 'calendar-month-outline')}
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Speak or type a command"
@@ -69,8 +69,8 @@ export default function Navigation() {
             </View>
             <Text style={{ color: color.green, fontSize: 11, fontWeight: '700' }}>Speak</Text>
           </Pressable>
+          {tab('/splits', 'Splits', 'call-split')}
           {tab('/people', 'People', 'account-multiple-outline')}
-          {tab('/settings', 'Settings', 'cog-outline')}
         </TabList>
       </Tabs>
     </SafeAreaView>

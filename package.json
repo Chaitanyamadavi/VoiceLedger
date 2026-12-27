@@ -7,9 +7,11 @@
     "expo": "~58.1.5",
     "expo-constants": "~58.0.16",
     "expo-dev-client": "~58.0.23",
+    "expo-file-system": "~58.0.18",
     "expo-font": "~58.0.12",
     "expo-linking": "~58.0.18",
     "expo-router": "~58.1.2",
+    "expo-sharing": "~58.0.25",
     "expo-speech": "~58.0.4",
     "expo-speech-recognition": "58.2.0",
     "expo-sqlite": "~58.0.20",
@@ -21,6 +23,7 @@
     "react-native-reanimated": "4.7.1",
     "react-native-safe-area-context": "~5.11.1",
     "react-native-screens": "~4.31.0",
+    "react-native-view-shot": "6.1.1",
     "react-native-worklets": "0.13.3",
     "toqr": "0.1.1"
   },
@@ -35,7 +38,8 @@
     "android": "expo run:android",
     "ios": "expo run:ios",
     "web": "expo start --web",
-    "test": "node --experimental-strip-types --test tests/*.test.mjs",
+    "test": "node --experimental-strip-types --test --experimental-test-isolation=none tests/*.test.mjs",
+    "evaluate": "node --experimental-strip-types tests/evaluate.mjs",
     "lint": "expo lint"
   },
   "private": true
